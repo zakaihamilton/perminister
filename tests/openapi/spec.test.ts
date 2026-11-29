@@ -68,4 +68,54 @@ describe("Perminister OpenAPI specification", () => {
       expect(discovered.has(documentedPath), `Stale OpenAPI path: ${documentedPath}`).toBe(true);
     }
   });
+
+  it("defines Idempotency-Key parameter and attaches it to all mutating operations", () => {
+    const spec = buildOpenApiSpec();
+    expect(spec.components.parameters.IdempotencyKey).toEqual({
+      name: "Idempotency-Key",
+      in: "header",
+      required: false,
+      description:
+        "Optional caller-supplied key to safely retry mutating requests without duplicating side effects.",
+      schema: { type: "string", minLength: 1, maxLength: 255 },
+    });
+
+    const mutatingMethods = new Set(["post", "put", "patch"]);
+    let mutatingCount = 0;
+    for (const [path, pathItem] of Object.entries(spec.paths)) {
+      for (const [method, operation] of Object.entries(pathItem)) {
+        if (!mutatingMethods.has(method.toLowerCase())) continue;
+        mutatingCount += 1;
+        const params = (operation as { parameters?: Array<{ $ref?: string }> }).parameters ?? [];
+        expect(
+          params.some((p) => p.$ref === "#/components/parameters/IdempotencyKey"),
+          `Missing IdempotencyKey ref on ${method.toUpperCase()} ${path}`,
+        ).toBe(true);
+      }
+    }
+    expect(mutatingCount).toBeGreaterThan(0);
+  });
+
+  it("defines RFC 9457 Problem Details ErrorResponse schema", () => {
+    const spec = buildOpenApiSpec();
+    const errorSchema = spec.components.schemas.ErrorResponse as {
+      type: string;
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+    expect(errorSchema.type).toBe("object");
+    expect(errorSchema.required).toEqual(["type", "title", "status", "retryable"]);
+    expect(Object.keys(errorSchema.properties)).toEqual(
+      expect.arrayContaining([
+        "type",
+        "title",
+        "status",
+        "detail",
+        "instance",
+        "retryable",
+        "traceId",
+        "error",
+      ]),
+    );
+  });
 });
