@@ -1,0 +1,593 @@
+export interface OpenApiDocument {
+  openapi: "3.1.0";
+  info: {
+    title: string;
+    version: string;
+    description: string;
+  };
+  servers: Array<{ url: string; description: string }>;
+  components: {
+    securitySchemes: Record<string, Record<string, unknown>>;
+    parameters: Record<string, Record<string, unknown>>;
+    schemas: Record<string, Record<string, unknown>>;
+  };
+  paths: Record<string, Record<string, unknown>>;
+}
+
+const TRACE_ID_PARAM_REF = { $ref: "#/components/parameters/XTraceId" };
+const ERROR_RESPONSE = {
+  description: "Error response",
+  content: {
+    "application/json": {
+      schema: { $ref: "#/components/schemas/ErrorResponse" },
+    },
+  },
+};
+
+const CONSUMER_SECURITY = [{ ConsumerClientId: [], ConsumerClientSecret: [] }];
+const BEARER_SECURITY = [{ BearerAuth: [] }];
+const CONSUMER_AND_BEARER_SECURITY = [
+  { ConsumerClientId: [], ConsumerClientSecret: [], BearerAuth: [] },
+];
+
+function jsonBody(schemaRef: string) {
+  return {
+    required: true,
+    content: {
+      "application/json": {
+        schema: { $ref: schemaRef },
+      },
+    },
+  };
+}
+
+function jsonResponse(description: string, schemaRef: string) {
+  return {
+    description,
+    content: {
+      "application/json": {
+        schema: { $ref: schemaRef },
+      },
+    },
+  };
+}
+
+function pathParam(name: string, description: string) {
+  return {
+    name,
+    in: "path",
+    required: true,
+    description,
+    schema: { type: "string" },
+  };
+}
+
+export function buildOpenApiSpec(): OpenApiDocument {
+  return {
+    openapi: "3.1.0",
+    info: {
+      title: "Perminister API",
+      version: "0.1.0",
+      description:
+        "Shared organization, team, identity, and authorization block API for consumer applications.",
+    },
+    servers: [{ url: "/", description: "Current Perminister host" }],
+    components: {
+      securitySchemes: {
+        BearerAuth: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "JWT",
+          description: "Session JWT or service API key passed as Authorization: Bearer <token>.",
+        },
+        ConsumerClientId: {
+          type: "apiKey",
+          in: "header",
+          name: "X-Perminister-Client-Id",
+          description: "Registered consumer application client identifier.",
+        },
+        ConsumerClientSecret: {
+          type: "apiKey",
+          in: "header",
+          name: "X-Perminister-Client-Secret",
+          description: "Registered consumer application client secret.",
+        },
+      },
+      parameters: {
+        XTraceId: {
+          name: "X-Trace-Id",
+          in: "header",
+          required: false,
+          description: "Optional cross-block correlation trace identifier.",
+          schema: { type: "string", maxLength: 128 },
+        },
+      },
+      schemas: {
+        ErrorResponse: {
+          type: "object",
+          required: ["error"],
+          properties: {
+            error: { type: "string" },
+          },
+        },
+        HealthResponse: {
+          type: "object",
+          properties: {
+            status: { type: "string" },
+            ok: { type: "boolean" },
+          },
+          additionalProperties: true,
+        },
+        AuthorizationRequest: {
+          type: "object",
+          required: ["organizationId", "productId", "resourceKind", "action"],
+          properties: {
+            organizationId: { type: "string", format: "uuid" },
+            productId: { type: "string" },
+            resourceKind: { type: "string", enum: ["product", "project", "workspace"] },
+            resourceId: { type: "string" },
+            action: { type: "string" },
+            resource: { type: "string", format: "uri" },
+          },
+        },
+        AuthorizationResponse: {
+          type: "object",
+          required: ["authorized"],
+          properties: {
+            authorized: { type: "boolean" },
+            subjectId: { type: "string" },
+            servicePrincipalId: { type: "string" },
+          },
+        },
+        ConsumerTokenRequest: {
+          type: "object",
+          required: ["grant_type", "code", "code_verifier"],
+          properties: {
+            grant_type: { type: "string", enum: ["authorization_code"] },
+            code: { type: "string" },
+            code_verifier: { type: "string" },
+            redirect_uri: { type: "string", format: "uri" },
+          },
+        },
+        ConsumerSessionResponse: {
+          type: "object",
+          required: ["authenticated"],
+          properties: {
+            authenticated: { type: "boolean" },
+            sessionToken: { type: "string" },
+            account: {
+              type: "object",
+              properties: {
+                subjectId: { type: "string" },
+                email: { type: ["string", "null"] },
+                username: { type: ["string", "null"] },
+              },
+            },
+            session: {
+              type: "object",
+              properties: {
+                expiresAt: { type: "string", format: "date-time" },
+              },
+            },
+            organizations: {
+              type: "array",
+              items: { type: "object", additionalProperties: true },
+            },
+          },
+          additionalProperties: true,
+        },
+        GenericJsonObject: {
+          type: "object",
+          additionalProperties: true,
+        },
+      },
+    },
+    paths: {
+      "/api/openapi.json": {
+        get: {
+          operationId: "getOpenApiSpec",
+          summary: "Get OpenAPI 3.1 specification",
+          tags: ["System"],
+          parameters: [TRACE_ID_PARAM_REF],
+          responses: {
+            "200": jsonResponse("OpenAPI 3.1 document", "#/components/schemas/GenericJsonObject"),
+          },
+        },
+      },
+      "/api/health": {
+        get: {
+          operationId: "getHealth",
+          summary: "Service health status",
+          tags: ["System"],
+          parameters: [TRACE_ID_PARAM_REF],
+          responses: {
+            "200": jsonResponse("Healthy", "#/components/schemas/HealthResponse"),
+          },
+        },
+      },
+      "/api/live": {
+        get: {
+          operationId: "getLiveness",
+          summary: "Liveness probe",
+          tags: ["System"],
+          parameters: [TRACE_ID_PARAM_REF],
+          responses: {
+            "200": jsonResponse("Live", "#/components/schemas/HealthResponse"),
+          },
+        },
+      },
+      "/api/ready": {
+        get: {
+          operationId: "getReadiness",
+          summary: "Readiness probe",
+          tags: ["System"],
+          parameters: [TRACE_ID_PARAM_REF],
+          responses: {
+            "200": jsonResponse("Ready", "#/components/schemas/HealthResponse"),
+            "503": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/authorize": {
+        post: {
+          operationId: "authorizeAction",
+          summary: "Evaluate whether a bearer token or API key is authorized for an action",
+          tags: ["Authorization"],
+          security: BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          requestBody: jsonBody("#/components/schemas/AuthorizationRequest"),
+          responses: {
+            "200": jsonResponse("Authorized", "#/components/schemas/AuthorizationResponse"),
+            "400": ERROR_RESPONSE,
+            "401": ERROR_RESPONSE,
+            "403": jsonResponse("Denied", "#/components/schemas/AuthorizationResponse"),
+          },
+        },
+      },
+      "/api/auth/consumer/token": {
+        post: {
+          operationId: "exchangeConsumerToken",
+          summary: "Exchange a consumer PKCE authorization code for a session token",
+          tags: ["Consumer Auth"],
+          security: CONSUMER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          requestBody: jsonBody("#/components/schemas/ConsumerTokenRequest"),
+          responses: {
+            "200": jsonResponse("Session issued", "#/components/schemas/ConsumerSessionResponse"),
+            "400": ERROR_RESPONSE,
+            "401": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/session": {
+        get: {
+          operationId: "getConsumerSession",
+          summary: "Inspect the current consumer session",
+          tags: ["Consumer Auth"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          responses: {
+            "200": jsonResponse("Current session", "#/components/schemas/ConsumerSessionResponse"),
+            "401": ERROR_RESPONSE,
+          },
+        },
+        delete: {
+          operationId: "revokeConsumerSession",
+          summary: "Revoke the current consumer session",
+          tags: ["Consumer Auth"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          responses: {
+            "200": jsonResponse("Session revoked", "#/components/schemas/GenericJsonObject"),
+            "401": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/login": {
+        post: {
+          operationId: "consumerLogin",
+          summary: "Authenticate a consumer account",
+          tags: ["Consumer Auth"],
+          security: CONSUMER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: {
+            "200": jsonResponse("Authenticated", "#/components/schemas/ConsumerSessionResponse"),
+            "400": ERROR_RESPONSE,
+            "401": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/register": {
+        post: {
+          operationId: "consumerRegister",
+          summary: "Register a new consumer account",
+          tags: ["Consumer Auth"],
+          security: CONSUMER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: {
+            "201": jsonResponse("Registered", "#/components/schemas/ConsumerSessionResponse"),
+            "400": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/email-verification": {
+        post: {
+          operationId: "consumerEmailVerification",
+          summary: "Request or confirm consumer email verification",
+          tags: ["Consumer Auth"],
+          security: CONSUMER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: {
+            "200": jsonResponse("Verification processed", "#/components/schemas/GenericJsonObject"),
+            "400": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/password": {
+        patch: {
+          operationId: "consumerUpdatePassword",
+          summary: "Update password for the authenticated consumer account",
+          tags: ["Consumer Auth"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: {
+            "200": jsonResponse("Password updated", "#/components/schemas/GenericJsonObject"),
+            "400": ERROR_RESPONSE,
+            "401": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/password-recovery": {
+        post: {
+          operationId: "consumerPasswordRecovery",
+          summary: "Start or complete consumer password recovery",
+          tags: ["Consumer Auth"],
+          security: CONSUMER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: {
+            "200": jsonResponse("Recovery processed", "#/components/schemas/GenericJsonObject"),
+            "400": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/accounts": {
+        get: {
+          operationId: "listConsumerAccounts",
+          summary: "List consumer accounts",
+          tags: ["Consumer Accounts"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          responses: {
+            "200": jsonResponse("Accounts list", "#/components/schemas/GenericJsonObject"),
+            "401": ERROR_RESPONSE,
+          },
+        },
+        post: {
+          operationId: "createConsumerAccount",
+          summary: "Create a consumer account",
+          tags: ["Consumer Accounts"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: {
+            "201": jsonResponse("Account created", "#/components/schemas/GenericJsonObject"),
+            "400": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/accounts/{subjectId}": {
+        patch: {
+          operationId: "updateConsumerAccount",
+          summary: "Update a consumer account by subject ID",
+          tags: ["Consumer Accounts"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF, pathParam("subjectId", "Account subject ID")],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: {
+            "200": jsonResponse("Account updated", "#/components/schemas/GenericJsonObject"),
+            "400": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/members": {
+        get: {
+          operationId: "listConsumerMembers",
+          summary: "List organization members",
+          tags: ["Consumer Members"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          responses: {
+            "200": jsonResponse("Members list", "#/components/schemas/GenericJsonObject"),
+            "401": ERROR_RESPONSE,
+          },
+        },
+        post: {
+          operationId: "addConsumerMember",
+          summary: "Add or invite an organization member",
+          tags: ["Consumer Members"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: {
+            "201": jsonResponse("Member added", "#/components/schemas/GenericJsonObject"),
+            "400": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/members/{subjectId}": {
+        patch: {
+          operationId: "updateConsumerMember",
+          summary: "Update an organization member's role or access",
+          tags: ["Consumer Members"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF, pathParam("subjectId", "Member subject ID")],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: {
+            "200": jsonResponse("Member updated", "#/components/schemas/GenericJsonObject"),
+            "400": ERROR_RESPONSE,
+          },
+        },
+        delete: {
+          operationId: "removeConsumerMember",
+          summary: "Remove a member from an organization",
+          tags: ["Consumer Members"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF, pathParam("subjectId", "Member subject ID")],
+          responses: {
+            "200": jsonResponse("Member removed", "#/components/schemas/GenericJsonObject"),
+            "401": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/integrations": {
+        get: {
+          operationId: "listConsumerIntegrations",
+          summary: "List service principal integrations",
+          tags: ["Consumer Integrations"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          responses: {
+            "200": jsonResponse("Integrations list", "#/components/schemas/GenericJsonObject"),
+            "401": ERROR_RESPONSE,
+          },
+        },
+        post: {
+          operationId: "createConsumerIntegration",
+          summary: "Create a service principal integration",
+          tags: ["Consumer Integrations"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: {
+            "201": jsonResponse("Integration created", "#/components/schemas/GenericJsonObject"),
+            "400": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/integrations/{servicePrincipalId}": {
+        patch: {
+          operationId: "updateConsumerIntegration",
+          summary: "Update a service principal integration",
+          tags: ["Consumer Integrations"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [
+            TRACE_ID_PARAM_REF,
+            pathParam("servicePrincipalId", "Service principal ID"),
+          ],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: {
+            "200": jsonResponse("Integration updated", "#/components/schemas/GenericJsonObject"),
+            "400": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/integrations/{servicePrincipalId}/keys": {
+        get: {
+          operationId: "listConsumerIntegrationKeys",
+          summary: "List API keys for a service principal",
+          tags: ["Consumer Integrations"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [
+            TRACE_ID_PARAM_REF,
+            pathParam("servicePrincipalId", "Service principal ID"),
+          ],
+          responses: {
+            "200": jsonResponse("API keys list", "#/components/schemas/GenericJsonObject"),
+            "401": ERROR_RESPONSE,
+          },
+        },
+        post: {
+          operationId: "createConsumerIntegrationKey",
+          summary: "Create an API key for a service principal",
+          tags: ["Consumer Integrations"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [
+            TRACE_ID_PARAM_REF,
+            pathParam("servicePrincipalId", "Service principal ID"),
+          ],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: {
+            "201": jsonResponse("API key created", "#/components/schemas/GenericJsonObject"),
+            "400": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/integrations/{servicePrincipalId}/keys/{apiKeyId}": {
+        delete: {
+          operationId: "revokeConsumerIntegrationKey",
+          summary: "Revoke an API key for a service principal",
+          tags: ["Consumer Integrations"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [
+            TRACE_ID_PARAM_REF,
+            pathParam("servicePrincipalId", "Service principal ID"),
+            pathParam("apiKeyId", "API key ID"),
+          ],
+          responses: {
+            "200": jsonResponse("API key revoked", "#/components/schemas/GenericJsonObject"),
+            "401": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/projects": {
+        post: {
+          operationId: "createConsumerProject",
+          summary: "Create a project resource",
+          tags: ["Consumer Resources"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: {
+            "201": jsonResponse("Project created", "#/components/schemas/GenericJsonObject"),
+            "400": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/projects/{projectId}": {
+        delete: {
+          operationId: "deleteConsumerProject",
+          summary: "Delete a project resource",
+          tags: ["Consumer Resources"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF, pathParam("projectId", "Project ID")],
+          responses: {
+            "200": jsonResponse("Project deleted", "#/components/schemas/GenericJsonObject"),
+            "401": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/workspaces": {
+        post: {
+          operationId: "createConsumerWorkspace",
+          summary: "Create a workspace resource",
+          tags: ["Consumer Resources"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: {
+            "201": jsonResponse("Workspace created", "#/components/schemas/GenericJsonObject"),
+            "400": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/workspaces/{workspaceId}": {
+        delete: {
+          operationId: "deleteConsumerWorkspace",
+          summary: "Delete a workspace resource",
+          tags: ["Consumer Resources"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF, pathParam("workspaceId", "Workspace ID")],
+          responses: {
+            "200": jsonResponse("Workspace deleted", "#/components/schemas/GenericJsonObject"),
+            "401": ERROR_RESPONSE,
+          },
+        },
+      },
+    },
+  };
+}
