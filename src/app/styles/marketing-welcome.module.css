@@ -36,7 +36,7 @@
 }
 
 :where(.appScope) :global(.welcome-hero-copy > *) {
-  animation: welcome-copy-enter 650ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: welcome-copy-enter 300ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 :where(.appScope) :global(.welcome-hero-copy > :nth-child(1)) {
@@ -44,15 +44,15 @@
 }
 
 :where(.appScope) :global(.welcome-hero-copy > :nth-child(2)) {
-  animation-delay: 130ms;
+  animation-delay: 35ms;
 }
 
 :where(.appScope) :global(.welcome-hero-copy > :nth-child(3)) {
-  animation-delay: 200ms;
+  animation-delay: 70ms;
 }
 
 :where(.appScope) :global(.welcome-hero-copy > :nth-child(4)) {
-  animation-delay: 270ms;
+  animation-delay: 105ms;
 }
 
 :where(.appScope) :global(.welcome-hero) {
@@ -98,13 +98,15 @@
 :where(.appScope) :global(.welcome-hero-figure) {
   min-width: 0;
   margin: 0;
-  animation: welcome-figure-enter 850ms cubic-bezier(0.2, 0.7, 0.2, 1) 120ms both;
+  animation: welcome-figure-enter 320ms cubic-bezier(0.2, 0.7, 0.2, 1) 50ms both;
 }
 
-:where(.appScope) :global(.welcome-graphic-status-halo) {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: welcome-status-halo 2.8s ease-out 900ms infinite;
+:where(.appScope) :global(.welcome-hero-caption) {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: center;
 }
 
 :where(.appScope) :global(.welcome-hero-illustration) {
@@ -241,65 +243,12 @@
   line-height: 1.6;
 }
 
-:where(.appScope) :global(.home-closing-cta) {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 30px;
-  margin-bottom: clamp(54px, 7vw, 78px);
-  border-radius: 18px;
-  padding: clamp(27px, 4vw, 42px);
-  color: #ffffff;
-  background: var(--blue);
-}
-
-:where(.appScope) :global(.home-cta-label) {
-  margin: 0 0 10px;
-  color: #d8e5f5;
-  font-size: 16px;
-  font-weight: 700;
-}
-
-:where(.appScope) :global(.home-closing-cta h2) {
-  max-width: 700px;
-  margin: 0;
-  color: #ffffff;
-  font-size: clamp(28px, 3.6vw, 38px);
-  line-height: 1.12;
-  letter-spacing: -0.035em;
-}
-
-:where(.appScope) :global(.home-closing-cta > div > p:last-child) {
-  max-width: 680px;
-  margin: 12px 0 0;
-  color: #e2ebf7;
-  font-size: 16px;
-  line-height: 1.6;
-}
-
-:where(.appScope) :global(.home-closing-button) {
-  flex: 0 0 auto;
-  min-height: 48px;
-  border: 1px solid #ffffff;
-  color: #18324f;
-  background: #ffffff;
-  font-size: 15px;
-}
-
-:where(.appScope) :global(.home-closing-button:hover) {
-  color: #18324f;
-  background: #e9f0f9;
-}
-
-:where(.appScope) :global(.home-page .welcome-hero-actions .button svg),
-:where(.appScope) :global(.home-page .home-closing-button svg) {
+:where(.appScope) :global(.home-page .welcome-hero-actions .button svg) {
   transition: transform 180ms ease;
 }
 
 :where(.appScope) :global(.home-page .welcome-hero-actions .button:hover svg),
-:where(.appScope) :global(.home-page .welcome-hero-actions .button:focus-visible svg),
-:where(.appScope) :global(.home-page .home-closing-button:hover svg),
-:where(.appScope) :global(.home-page .home-closing-button:focus-visible svg) {
+:where(.appScope) :global(.home-page .welcome-hero-actions .button:focus-visible svg) {
   transform: translateX(3px);
 }
 
@@ -407,19 +356,6 @@
   --blue-action-hover: #2e4f74;
 }
 
-:global(html[data-theme="dark"]) :where(.appScope) :global(.home-closing-cta) {
-  background: var(--blue-action);
-}
-
-:global(html[data-theme="dark"]) :where(.appScope) :global(.home-closing-cta .home-cta-label) {
-  color: #d8e5f5;
-}
-
-:global(html[data-theme="dark"]) :where(.appScope) :global(.home-closing-button),
-:global(html[data-theme="dark"]) :where(.appScope) :global(.home-closing-button:hover) {
-  color: #18324f;
-}
-
 @keyframes welcome-copy-enter {
   from {
     opacity: 0;
@@ -440,18 +376,6 @@
     transform: translate3d(0, 0, 0) scale(1);
   }
 }
-@keyframes welcome-status-halo {
-  0% {
-    opacity: 0.36;
-    transform: scale(0.7);
-  }
-  75%,
-  100% {
-    opacity: 0;
-    transform: scale(1.65);
-  }
-}
-
 @media (max-width: 900px) {
   :where(.appScope) :global(.welcome-hero) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
@@ -497,18 +421,6 @@
 
   :where(.appScope) :global(.welcome-hero-figure) {
     max-width: 680px;
-  }
-}
-
-@media (max-width: 740px) {
-  :where(.appScope) :global(.home-closing-cta) {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  :where(.appScope) :global(.home-closing-button) {
-    width: 100%;
-    justify-content: center;
   }
 }
 
@@ -576,15 +488,6 @@
     margin-bottom: 12px;
   }
 
-  :where(.appScope) :global(.home-closing-cta) {
-    gap: 22px;
-    margin-bottom: 48px;
-    padding: 24px 21px;
-  }
-
-  :where(.appScope) :global(.home-closing-cta h2) {
-    font-size: 30px;
-  }
 }
 
 @media (max-width: 480px) {
@@ -618,22 +521,22 @@
 
 @media (prefers-reduced-motion: reduce) {
   :where(.appScope) :global(.home-page .welcome-hero-copy > *),
-  :where(.appScope) :global(.home-page .welcome-hero-figure),
-  :where(.appScope) :global(.home-page .welcome-graphic-status-halo) {
+  :where(.appScope) :global(.home-page .welcome-hero-figure) {
     animation: none;
   }
 
   :where(.appScope) :global(.home-page .home-benefit-card),
   :where(.appScope) :global(.home-page .home-access-card),
-  :where(.appScope) :global(.home-page .welcome-hero-actions .button svg),
-  :where(.appScope) :global(.home-page .home-closing-button svg) {
+  :where(.appScope) :global(.home-page .welcome-hero-actions .button svg) {
     transition: none;
   }
 
   :where(.appScope) :global(.home-page .home-benefit-card:hover),
   :where(.appScope) :global(.home-page .home-benefit-card:focus-within),
   :where(.appScope) :global(.home-page .home-access-card:hover),
-  :where(.appScope) :global(.home-page .home-access-card:focus-within) {
+  :where(.appScope) :global(.home-page .home-access-card:focus-within),
+  :where(.appScope) :global(.home-page .welcome-hero-actions .button:hover svg),
+  :where(.appScope) :global(.home-page .welcome-hero-actions .button:focus-visible svg) {
     transform: none;
   }
 }

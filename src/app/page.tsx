@@ -48,8 +48,8 @@ export default function HomePage() {
             <p className="eyebrow">For organization owners and admins</p>
             <h1 id="home-title">Manage product access across your organization.</h1>
             <p className="welcome-hero-lede">
-              Invite people to product teams, grant specific actions, and manage access across your
-              organization from one workspace.
+              Keep organization ownership, product teams, and explicit action grants together.
+              Each product still checks permissions on its server.
             </p>
             <div className="hero-actions welcome-hero-actions">
               <Link className="button button-primary" href="/register">
@@ -63,6 +63,11 @@ export default function HomePage() {
 
           <figure className="welcome-hero-figure">
             <WelcomeAccessIllustration />
+            <figcaption className="welcome-hero-caption">
+              Illustrative access model: Organization{" "}
+              <span aria-hidden="true">→</span> Product{" "}
+              <span aria-hidden="true">→</span> Permission
+            </figcaption>
           </figure>
         </section>
 
@@ -106,19 +111,6 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section className="container home-closing-cta" aria-labelledby="home-cta-title">
-          <div>
-            <p className="home-cta-label">Start with your organization</p>
-            <h2 id="home-cta-title">Get started with your organization.</h2>
-            <p>
-              Request or manage your organization workspace and bring products, teams, and access
-              together.
-            </p>
-          </div>
-          <a className="button home-closing-button" href="/dashboard">
-            Open dashboard <ArrowRight />
-          </a>
-        </section>
       </main>
       <SiteFooter />
     </div>

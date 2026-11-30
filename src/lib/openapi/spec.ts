@@ -15,6 +15,39 @@ export interface OpenApiDocument {
 }
 
 const TRACE_ID_PARAM_REF = { $ref: "#/components/parameters/XTraceId" };
+const IDEMPOTENCY_KEY_PARAM_REF = { $ref: "#/components/parameters/IdempotencyKey" };
+const MUTATING_METHODS = new Set(["post", "put", "patch"]);
+
+function attachIdempotencyKey(
+  paths: Record<string, Record<string, unknown>>,
+): Record<string, Record<string, unknown>> {
+  const result: Record<string, Record<string, unknown>> = {};
+  for (const [pathKey, pathItem] of Object.entries(paths)) {
+    const updatedPathItem: Record<string, unknown> = {};
+    for (const [method, operation] of Object.entries(pathItem)) {
+      if (MUTATING_METHODS.has(method.toLowerCase()) && operation && typeof operation === "object") {
+        const op = operation as Record<string, unknown>;
+        const existingParams = Array.isArray(op.parameters) ? op.parameters : [];
+        const hasIdempotency = existingParams.some(
+          (p) =>
+            p &&
+            typeof p === "object" &&
+            (p as Record<string, unknown>).$ref === IDEMPOTENCY_KEY_PARAM_REF.$ref,
+        );
+        updatedPathItem[method] = {
+          ...op,
+          parameters: hasIdempotency
+            ? existingParams
+            : [...existingParams, IDEMPOTENCY_KEY_PARAM_REF],
+        };
+      } else {
+        updatedPathItem[method] = operation;
+      }
+    }
+    result[pathKey] = updatedPathItem;
+  }
+  return result;
+}
 const ERROR_RESPONSE = {
   description: "Error response",
   content: {
@@ -101,13 +134,52 @@ export function buildOpenApiSpec(): OpenApiDocument {
           description: "Optional cross-block correlation trace identifier.",
           schema: { type: "string", maxLength: 128 },
         },
+        IdempotencyKey: {
+          name: "Idempotency-Key",
+          in: "header",
+          required: false,
+          description:
+            "Optional caller-supplied key to safely retry mutating requests without duplicating side effects.",
+          schema: { type: "string", minLength: 1, maxLength: 255 },
+        },
       },
       schemas: {
         ErrorResponse: {
           type: "object",
-          required: ["error"],
+          required: ["type", "title", "status", "retryable"],
           properties: {
-            error: { type: "string" },
+            type: {
+              type: "string",
+              description: "URI reference identifying the problem type (RFC 9457).",
+            },
+            title: {
+              type: "string",
+              description: "Short, human-readable summary of the problem type.",
+            },
+            status: {
+              type: "integer",
+              description: "HTTP status code.",
+            },
+            detail: {
+              type: "string",
+              description: "Human-readable explanation specific to this occurrence.",
+            },
+            instance: {
+              type: "string",
+              description: "URI reference identifying the specific occurrence.",
+            },
+            retryable: {
+              type: "boolean",
+              description: "Whether the caller may safely retry the request.",
+            },
+            traceId: {
+              type: "string",
+              description: "Correlation trace ID (mirrors X-Trace-Id).",
+            },
+            error: {
+              type: "string",
+              description: "Legacy/compact error message alias.",
+            },
           },
         },
         HealthResponse: {
@@ -182,7 +254,7 @@ export function buildOpenApiSpec(): OpenApiDocument {
         },
       },
     },
-    paths: {
+    paths: attachIdempotencyKey({
       "/api/openapi.json": {
         get: {
           operationId: "getOpenApiSpec",
@@ -588,6 +660,6 @@ export function buildOpenApiSpec(): OpenApiDocument {
           },
         },
       },
-    },
+    }),
   };
 }
