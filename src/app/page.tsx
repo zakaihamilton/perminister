@@ -64,7 +64,8 @@ export default function HomePage() {
           <figure className="welcome-hero-figure">
             <WelcomeAccessIllustration />
             <figcaption className="welcome-hero-caption">
-              Organization <span aria-hidden="true">→</span> Product{" "}
+              Illustrative access model: Organization{" "}
+              <span aria-hidden="true">→</span> Product{" "}
               <span aria-hidden="true">→</span> Permission
             </figcaption>
           </figure>
