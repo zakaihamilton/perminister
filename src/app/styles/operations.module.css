@@ -24,6 +24,15 @@
   font-size: 13px;
 }
 
+:where(.appScope) :global(.admin-account-row:has(.admin-account-edit[open])) {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+:where(.appScope) :global(.admin-account-row:has(.admin-account-edit[open]) .admin-account-actions) {
+  justify-content: flex-start;
+}
+
 :where(.appScope) :global(.admin-account-row form) {
   margin: 0;
 }
@@ -377,6 +386,10 @@
 @media (max-width: 560px) {
   :where(.appScope) :global(.admin-account-row) {
     grid-template-columns: 1fr;
+  }
+
+  :where(.appScope) :global(.admin-account-edit-form) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
