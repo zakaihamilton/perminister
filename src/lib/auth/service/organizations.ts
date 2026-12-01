@@ -60,6 +60,8 @@ export interface OrganizationReviewRequest {
 export interface OrganizationMemberView {
   membership: OrganizationMembershipRecord;
   email: string | null;
+  firstName: string | null;
+  lastName: string | null;
   emailVerified: boolean;
 }
 

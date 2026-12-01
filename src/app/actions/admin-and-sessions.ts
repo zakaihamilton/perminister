@@ -94,6 +94,9 @@ export async function updateAccountDetailsAction(formData: FormData): Promise<vo
   }
 
   revalidatePath("/dashboard/operations/accounts");
+  revalidatePath(
+    `/dashboard/operations/accounts/${encodeURIComponent(result.subjectId)}/edit`,
+  );
   const accountsPath = "/dashboard/operations/accounts";
   if (result.emailChanged && isMailDeliveryConfigured()) {
     let verificationSent = false;

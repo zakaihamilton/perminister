@@ -1,4 +1,5 @@
 import { AdminAccountActions } from "@/components/admin-account-actions";
+import { operationsHref } from "@/lib/operations-navigation";
 import type { PublicAccount } from "@/lib/auth/service";
 
 export function AccountsSection({
@@ -20,8 +21,13 @@ export function AccountsSection({
         {accounts.map((account) => (
           <article className="record-item admin-account-row" key={account.subjectId}>
             <p>
-              {account.email ?? "No email"}
+              <strong>
+                {[account.firstName, account.lastName].filter(Boolean).join(" ") ||
+                  account.email ||
+                  "Account without a name"}
+              </strong>
               <span>
+                {account.firstName || account.lastName ? `${account.email ?? "No email"} · ` : ""}
                 {account.status === "active" ? "Account active" : "Account disabled"} ·{" "}
                 {account.emailVerified ? "Email verified" : "Email not verified"}
                 {account.administrator ? " · Platform administrator" : ""}
@@ -29,9 +35,11 @@ export function AccountsSection({
             </p>
             <AdminAccountActions
               subjectId={account.subjectId}
+              editHref={operationsHref(
+                `/dashboard/operations/accounts/${encodeURIComponent(account.subjectId)}/edit`,
+                operationsOrganizationId,
+              )}
               email={account.email}
-              firstName={account.firstName}
-              lastName={account.lastName}
               status={account.status}
               administrator={account.administrator}
               operationsOrganizationId={operationsOrganizationId}

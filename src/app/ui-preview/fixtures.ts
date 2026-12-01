@@ -201,6 +201,8 @@ export const productActivity: OrganizationActivityEntry[] = [
 const members: OrganizationMemberView[] = [
   {
     email: "alex@example.test",
+    firstName: "Alex",
+    lastName: "Example",
     emailVerified: true,
     membership: {
       kind: "organization-membership",
@@ -217,6 +219,8 @@ const members: OrganizationMemberView[] = [
   },
   {
     email: "sam.long-name@example.test",
+    firstName: "Sam",
+    lastName: "Longname",
     emailVerified: false,
     membership: {
       kind: "organization-membership",
@@ -279,6 +283,7 @@ export const previewScreens = [
   "key-new",
   "organization-new",
   "operations-accounts",
+  "operations-account-edit",
   "operations-activity",
   "operations-legacy-access",
   "operations-requests",
@@ -358,6 +363,7 @@ function previewPathForScreen(screen: string) {
     "organization-new": "/dashboard/new-organization/new",
     operations: "/dashboard/operations",
     "operations-accounts": "/dashboard/operations/accounts",
+    "operations-account-edit": "/dashboard/operations/accounts/preview-alex/edit",
     "operations-activity": "/dashboard/operations/activity",
     "operations-legacy-access": "/dashboard/operations/legacy-access",
     "operations-requests": "/dashboard/operations/organization-requests",

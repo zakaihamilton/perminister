@@ -1,21 +1,20 @@
 "use client";
 
+import Link from "next/link";
 import { AlertDialog } from "panel-frame-ui";
 import { useModalDialog } from "@/components/use-modal-dialog";
 
 export function AdminAccountActions({
   subjectId,
+  editHref,
   email,
-  firstName,
-  lastName,
   status,
   administrator,
   operationsOrganizationId,
 }: {
   subjectId: string;
+  editHref: string;
   email: string | null;
-  firstName: string | null;
-  lastName: string | null;
   status: "active" | "disabled";
   administrator: boolean;
   operationsOrganizationId?: string;
@@ -24,67 +23,13 @@ export function AdminAccountActions({
 
   return (
     <div className="admin-account-actions">
-      <details className="admin-account-edit">
-        <summary className="button button-secondary">Edit details</summary>
-        <form
-          action="/actions/updateAccountDetailsAction"
-          method="post"
-          className="auth-form admin-account-edit-form"
-        >
-          <input type="hidden" name="subjectId" value={subjectId} />
-          {operationsOrganizationId ? (
-            <input
-              type="hidden"
-              name="operationsOrganizationId"
-              value={operationsOrganizationId}
-            />
-          ) : null}
-          <label>
-            First name
-            <input
-              autoComplete="given-name"
-              maxLength={80}
-              name="firstName"
-              type="text"
-              defaultValue={firstName ?? ""}
-            />
-          </label>
-          <label>
-            Last name
-            <input
-              autoComplete="family-name"
-              maxLength={80}
-              name="lastName"
-              type="text"
-              defaultValue={lastName ?? ""}
-            />
-          </label>
-          <label className="admin-account-edit-email">
-            Primary email
-            <input
-              autoComplete="email"
-              maxLength={254}
-              name="primaryEmail"
-              type="email"
-              required={email !== null}
-              defaultValue={email ?? ""}
-            />
-          </label>
-          <p className="form-hint admin-account-edit-note">
-            Changing the email signs out this account and requires email verification before the
-            new address can be used for verified account access.
-          </p>
-          {administrator ? (
-            <p className="form-hint admin-account-edit-note">
-              To change a platform administrator’s email, add the new address to
-              PERMINISTER_ADMIN_EMAILS first. Administrator access resumes after verification.
-            </p>
-          ) : null}
-          <button className="button button-primary" type="submit">
-            Save details
-          </button>
-        </form>
-      </details>
+      <Link
+        aria-label={`Edit details for ${email ?? "this account"}`}
+        className="button button-secondary"
+        href={editHref}
+      >
+        Edit details
+      </Link>
       {administrator ? (
         <span className="record-badge active">Platform administrator</span>
       ) : (

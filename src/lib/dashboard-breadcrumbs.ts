@@ -71,6 +71,11 @@ export function buildDashboardBreadcrumbs(
       breadcrumbs[1] = { label: "Platform admin" };
       return breadcrumbs;
     }
+    if (segments[2] === "accounts" && segments[4] === "edit") {
+      breadcrumbs.push({ label: "Accounts", href: "/dashboard/operations/accounts" });
+      breadcrumbs.push({ label: "Edit account details" });
+      return breadcrumbs;
+    }
     breadcrumbs.push({ label: platformAdminPages[segments[2]] ?? pageLabel(segments[2]) });
     return breadcrumbs;
   }

@@ -1005,11 +1005,11 @@
   }
 
   :where(.appScope) :global(.primary-nav) {
-    gap: 5px;
+    gap: 3px;
   }
 
   :where(.appScope) :global(.primary-nav a) {
-    font-size: 13px;
+    font-size: 12px;
   }
 
   :where(.appScope) :global(.dashboard-nav-link) {
