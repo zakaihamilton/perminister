@@ -201,8 +201,8 @@ importers:
         specifier: ^10.6.1
         version: 10.6.1
       panel-frame-ui:
-        specifier: ^0.2.5
-        version: 0.2.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.2.7
+        version: 0.2.7(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       pg:
         specifier: ^8.23.1
         version: 8.23.1
@@ -3107,8 +3107,8 @@ packages:
   package-manager-detector@1.9.0:
     resolution: {integrity: sha512-zAMfbta9nPA8AKkA4WdmNAT8R8s6Dk0/xwPsqNnRidMFcLo1YkLuPDTgs2f64XdzS8vbLNnoJ+uUIkgbz7oRHA==}
 
-  panel-frame-ui@0.2.6:
-    resolution: {integrity: sha512-XXRhyi28g/S++s2Y9VTxjEA9pe7V2WD036EVSyVH5OKrSpMYp/4esbbu56fZoVGH4q1CbfIS/Go/NcJeP/Y0sg==}
+  panel-frame-ui@0.2.7:
+    resolution: {integrity: sha512-gpZRy6xd35AAcejjrl0yGDimLktd/viZ/sDDQalGjnWchAocoXEpwrfYUX9MobjSXBp+D44BZ2p5scGTqLDlJA==}
     engines: {node: '>=22.14.0'}
     peerDependencies:
       react: '>=19.0.0 <20.0.0'
@@ -6962,7 +6962,7 @@ snapshots:
 
   package-manager-detector@1.9.0: {}
 
-  panel-frame-ui@0.2.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  panel-frame-ui@0.2.7(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
