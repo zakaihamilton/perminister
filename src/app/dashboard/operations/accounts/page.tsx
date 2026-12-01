@@ -20,7 +20,7 @@ export default async function PlatformAccountsPage({
       context={context}
       breadcrumbs={operationsBreadcrumbs(context.organizationId, "Accounts")}
     >
-      <DashboardHeading description="View registered accounts and manage their status or access." />
+      <DashboardHeading description="View and update account details, status, and access." />
       <OperationsFeedback query={query} />
       <AccountsSection
         accounts={accounts}

@@ -25,6 +25,7 @@ export {
   type PublicAccount,
   previewLegacyAccessRetirement,
   retireLegacyAccess,
+  updateAccountDetailsForAdministrator,
   updateAccountStatus,
 } from "./service/admin-accounts";
 export {

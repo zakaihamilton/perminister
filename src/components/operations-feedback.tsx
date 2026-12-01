@@ -28,11 +28,56 @@ export function OperationsFeedback({ query }: { query: OperationsQuery }) {
       {query.notice === "account-updated" ? (
         <DashboardNotice message="Account status updated." kind="success" />
       ) : null}
+      {query.notice === "account-details-updated" ? (
+        <DashboardNotice message="Account details updated." kind="success" />
+      ) : null}
+      {query.notice === "account-email-verification-sent" ? (
+        <DashboardNotice
+          message="Account email updated. A verification link was sent to the new address."
+          kind="success"
+        />
+      ) : null}
+      {query.notice === "account-email-verification-needed" ? (
+        <DashboardNotice
+          message="Account email updated, but email delivery is not configured. Configure mail delivery and send a verification link before the new address can be used for verified account access."
+          kind="error"
+        />
+      ) : null}
+      {query.notice === "account-email-verification-failed" ? (
+        <DashboardNotice
+          message="Account email updated, but we could not send its verification link. Try again from the account profile."
+          kind="error"
+        />
+      ) : null}
       {query.notice === "account-deleted" ? (
         <DashboardNotice message="Account deleted." kind="success" />
       ) : null}
       {query.error === "account-update-failed" ? (
         <DashboardNotice message="Account status could not be updated." kind="error" />
+      ) : null}
+      {query.error === "account-details-email-in-use" ? (
+        <DashboardNotice
+          message="That email address is already assigned to another account."
+          kind="error"
+        />
+      ) : null}
+      {query.error === "account-details-invalid" ? (
+        <DashboardNotice
+          message="Enter a valid email address and names of no more than 80 characters."
+          kind="error"
+        />
+      ) : null}
+      {query.error === "account-details-admin-email-managed" ? (
+        <DashboardNotice
+          message="Add the new platform administrator address to PERMINISTER_ADMIN_EMAILS before changing this account’s email."
+          kind="error"
+        />
+      ) : null}
+      {query.error === "account-details-update-failed" ? (
+        <DashboardNotice
+          message="Account details could not be updated. Check storage and retry."
+          kind="error"
+        />
       ) : null}
       {query.error === "account-delete-owner" ? (
         <DashboardNotice

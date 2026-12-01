@@ -41,6 +41,7 @@ import {
   setOrganizationProductVisibilityAction,
   transferOwnedPublicProductAction,
   transferPublicProductAction,
+  updateAccountDetailsAction,
   updateAccountProfileAction,
   updateAccountStatusAction,
   updateConsumerClientAction,
@@ -117,6 +118,7 @@ const actions: Record<string, StableAction> = {
     formData.has("sourceOrganizationId")
       ? transferOwnedPublicProductAction(formData)
       : transferPublicProductAction(formData),
+  updateAccountDetailsAction,
   updateAccountProfileAction,
   updateAccountStatusAction,
   updateGrantStatusAction,

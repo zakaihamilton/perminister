@@ -80,6 +80,7 @@ const ACTIVITY_SUMMARIES: Readonly<Record<string, string>> = {
   "credential.password-changed": "Changed an account password",
   "credential.password-reset": "Reset an account password",
   "identity.admin-provisioned": "Provisioned an account",
+  "identity.admin-profile-updated": "Updated account details",
   "identity.disabled": "Disabled an account",
   "identity.enabled": "Enabled an account",
   "identity.profile-updated": "Updated an account profile",

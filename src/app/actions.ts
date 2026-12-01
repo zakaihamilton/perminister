@@ -4,6 +4,7 @@ export {
   deleteAccountAction,
   retireLegacyAccessAction,
   revokeSessionAction,
+  updateAccountDetailsAction,
   updateAccountProfileAction,
   updateAccountStatusAction,
 } from "./actions/admin-and-sessions";
