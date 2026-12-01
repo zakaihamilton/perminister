@@ -33,7 +33,7 @@ The gallery uses the application's production components:
 | `product-new`, `product-role-new`, `product-role-edit`                                          | Product and permission set forms, including editing                        |
 | `product-client-new`, `product-invite`, `product-access-new`                                    | App client, invitation, and permission grant forms                         |
 | `key-new`, `organization-new`                                                                   | API key and organization request forms                                     |
-| `operations`, `operations-accounts`, `operations-account-edit`                                | Platform admin links, account controls, and the separate account details form |
+| `operations`, `operations-accounts`, `operations-account-edit`                                  | Platform admin links, account controls, and account details form           |
 
 Run `pnpm run health:responsive` to check the long-breadcrumb and high-volume
 member fixtures at 320, 390, 768, 1024, and 1280 pixels in light and dark
