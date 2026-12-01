@@ -6,7 +6,7 @@ needed. The command binds to loopback and starts a dedicated development mode.
 If file watching fails, use `WATCHPACK_POLLING=true pnpm dev:preview`.
 The route is available only in development with `PERMINISTER_UI_PREVIEW=1`.
 
-Use the screen and scenario controls to inspect synthetic route states. The gallery uses the real authenticated dashboard shell, including route-aware breadcrumbs, global navigation, product navigation, and organization switching, with a synthetic route context and fictional `.test` addresses. `ui-preview-kit` supplies the shared preview controls.
+Use the screen and scenario controls to inspect synthetic route states. The gallery uses the real authenticated dashboard shell, including route-aware breadcrumbs, global navigation, and organization switching, with a synthetic route context and fictional `.test` addresses. `ui-preview-kit` supplies the shared preview controls.
 
 | Scenario control | Coverage |
 | --- | --- |
