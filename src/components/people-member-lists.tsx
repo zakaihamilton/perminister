@@ -9,12 +9,21 @@ import type { OrganizationMemberView, ProductMemberView } from "@/lib/auth/servi
 
 type SearchableMember = {
   email: string | null;
+  firstName: string | null;
+  lastName: string | null;
   membership: { role: string };
 };
 
+function memberName(member: Pick<SearchableMember, "firstName" | "lastName">): string {
+  return [member.firstName, member.lastName].filter(Boolean).join(" ");
+}
+
 function memberMatchesQuery(member: SearchableMember, query: string): boolean {
   const email = member.email?.toLowerCase() ?? "";
-  return email.includes(query) || member.membership.role.toLowerCase().includes(query);
+  const name = memberName(member).toLowerCase();
+  return (
+    name.includes(query) || email.includes(query) || member.membership.role.toLowerCase().includes(query)
+  );
 }
 
 function MemberSection<T extends SearchableMember>({
@@ -71,15 +80,20 @@ function OrganizationMemberRow({
   owner: boolean;
 }) {
   const membershipId = member.membership.organizationMembershipId;
+  const name = memberName(member);
+  const memberLabel = name || member.email || "Account unavailable";
 
   return (
     <article className="people-row">
       <div className="people-avatar" aria-hidden="true">
-        {(member.email ?? "?").slice(0, 1).toUpperCase()}
+        {(name || member.email || "?").slice(0, 1).toUpperCase()}
       </div>
       <div className="people-identity">
-        <strong>{member.email ?? "Account unavailable"}</strong>
-        <small>{member.emailVerified ? "Verified email" : "Email not verified"}</small>
+        <strong>{memberLabel}</strong>
+        <small>
+          {name && member.email ? `${member.email} · ` : ""}
+          {member.emailVerified ? "Verified email" : "Email not verified"}
+        </small>
       </div>
       {owner ? (
         <div className="people-row-actions">
@@ -87,10 +101,10 @@ function OrganizationMemberRow({
             <input type="hidden" name="organizationId" value={organizationId} />
             <input type="hidden" name="membershipId" value={membershipId} />
             <label className="visually-hidden" htmlFor={`role-${membershipId}`}>
-              Role for {member.email}
+              Role for {memberLabel}
             </label>
             <CustomDropdown
-              aria-label={`Role for ${member.email}`}
+              aria-label={`Role for ${memberLabel}`}
               id={`role-${membershipId}`}
               name="role"
               defaultValue={member.membership.role}
@@ -112,7 +126,7 @@ function OrganizationMemberRow({
                 { name: "membershipId", value: membershipId },
               ]}
               triggerLabel="Remove member"
-              title={`Remove ${member.email ?? "this member"} from the organization?`}
+              title={`Remove ${memberLabel} from the organization?`}
               description="They will lose their organization membership and access through it. You can invite them again later."
               confirmLabel="Remove member"
             />
@@ -135,15 +149,20 @@ function ProductMemberRow({
   productId: string;
 }) {
   const { membership, email, emailVerified } = member;
+  const name = memberName(member);
+  const memberLabel = name || email || "Account unavailable";
 
   return (
     <article className="people-row">
       <div className="people-avatar" aria-hidden="true">
-        {(email ?? "?").slice(0, 1).toUpperCase()}
+        {(name || email || "?").slice(0, 1).toUpperCase()}
       </div>
       <div className="people-identity">
-        <strong>{email ?? "Account unavailable"}</strong>
-        <small>{emailVerified ? "Verified email" : "Email not verified"}</small>
+        <strong>{memberLabel}</strong>
+        <small>
+          {name && email ? `${email} · ` : ""}
+          {emailVerified ? "Verified email" : "Email not verified"}
+        </small>
       </div>
       {isOwner ? (
         <div className="people-row-actions">
@@ -152,10 +171,10 @@ function ProductMemberRow({
             <input type="hidden" name="productId" value={productId} />
             <input type="hidden" name="subjectId" value={membership.subjectId} />
             <label className="visually-hidden" htmlFor={`product-role-${membership.subjectId}`}>
-              Product role for {email}
+              Product role for {memberLabel}
             </label>
             <CustomDropdown
-              aria-label={`Product role for ${email}`}
+              aria-label={`Product role for ${memberLabel}`}
               id={`product-role-${membership.subjectId}`}
               name="role"
               defaultValue={membership.role}
@@ -174,7 +193,7 @@ function ProductMemberRow({
             organizationId={organizationId}
             productId={productId}
             subjectId={membership.subjectId}
-            memberLabel={email ?? "this member"}
+            memberLabel={memberLabel}
           />
         </div>
       ) : null}

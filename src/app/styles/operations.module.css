@@ -24,15 +24,6 @@
   font-size: 13px;
 }
 
-:where(.appScope) :global(.admin-account-row:has(.admin-account-edit[open])) {
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-}
-
-:where(.appScope) :global(.admin-account-row:has(.admin-account-edit[open]) .admin-account-actions) {
-  justify-content: flex-start;
-}
-
 :where(.appScope) :global(.admin-account-row form) {
   margin: 0;
 }
@@ -44,42 +35,27 @@
   gap: 8px;
 }
 
-:where(.appScope) :global(.admin-account-edit) {
-  position: relative;
+:where(.appScope) :global(.admin-account-details-card .profile-details) {
+  margin: 0 0 18px;
+  border-bottom: 1px solid var(--line);
 }
 
-:where(.appScope) :global(.admin-account-edit > summary) {
-  cursor: pointer;
-  list-style: none;
-}
-
-:where(.appScope) :global(.admin-account-edit > summary::-webkit-details-marker) {
-  display: none;
-}
-
-:where(.appScope) :global(.admin-account-edit[open]) {
-  flex-basis: 100%;
-}
-
-:where(.appScope) :global(.admin-account-edit-form) {
+:where(.appScope) :global(.admin-account-details-form) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   width: 100%;
   max-width: 680px;
-  margin-top: 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 16px;
-  background: var(--surface);
 }
 
-:where(.appScope) :global(.admin-account-edit-email),
-:where(.appScope) :global(.admin-account-edit-note) {
+:where(.appScope) :global(.admin-account-details-email),
+:where(.appScope) :global(.admin-account-details-note),
+:where(.appScope) :global(.admin-account-details-form-actions) {
   grid-column: 1 / -1;
 }
 
-:where(.appScope) :global(.admin-account-edit-form > .button) {
-  justify-self: end;
-  grid-column: 1 / -1;
+:where(.appScope) :global(.admin-account-details-form-actions) {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 :where(.appScope) :global(.activity-list) {
@@ -388,7 +364,7 @@
     grid-template-columns: 1fr;
   }
 
-  :where(.appScope) :global(.admin-account-edit-form) {
+  :where(.appScope) :global(.admin-account-details-form) {
     grid-template-columns: minmax(0, 1fr);
   }
 }

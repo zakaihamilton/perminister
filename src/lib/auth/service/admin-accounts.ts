@@ -71,6 +71,23 @@ export async function listAccountsForAdministrator(actorId: SubjectId): Promise<
   });
 }
 
+export async function getAccountForAdministrator(
+  actorId: SubjectId,
+  subjectIdInput: string,
+): Promise<PublicAccount | null> {
+  try {
+    assertOpaqueId(subjectIdInput);
+  } catch {
+    return null;
+  }
+
+  return authMutationQueue.run(async () => {
+    await requireAdministrator(actorId);
+    const subject = await loadSubjectUnlocked(subjectIdInput);
+    return subject ? publicAccount(subject) : null;
+  });
+}
+
 async function listAccountsForAdministratorUnlocked(actorId: SubjectId): Promise<PublicAccount[]> {
   await requireAdministrator(actorId);
   const accounts = (await listRecordsWithRecovery("subject"))

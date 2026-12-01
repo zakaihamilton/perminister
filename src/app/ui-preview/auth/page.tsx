@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { PreviewDropdown, PreviewToolbar } from "ui-preview-kit";
 import { AuthorizationView } from "@/components/authorization-view";
 import { InvitationView } from "@/components/invitation-view";
 import { SitePageSkeleton } from "@/components/site-page-skeleton";
@@ -30,32 +31,41 @@ export default async function AuthPreview({
     : "00000000-0000-0000-0000-000000000000.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
   return (
     <PreviewGuard>
-      <div className="ui-preview-toolbar">
-        <strong>UI preview · synthetic data</strong>
-        <nav aria-label="Authentication previews">
-          <a href="/ui-preview">Back to gallery</a>
-          {" · "}
-          <a href={`/ui-preview/auth?view=${view}&state=ready`}>Perminister</a>
-          {" · "}
-          <a href={`/ui-preview/auth?view=${view}&state=ready&product=postparticle`}>PostParticle</a>
-          {" · "}
-          <a href={`/ui-preview/auth?view=${view}&state=ready&product=visitoring`}>Visitoring</a>
-          {" · "}
-          <a href={`/ui-preview/auth?view=${view}&state=ready&product=nanogres`}>Nanogres</a>
-          {" · "}
-          <a href={`/ui-preview/auth?view=authorization&state=loading${productQuery}`}>Loading</a>
-          {" · "}
-          <a href={`/ui-preview/auth?view=authorization&state=consent${productQuery}`}>Consent</a>
-          {" · "}
-          <a href={`/ui-preview/auth?view=invitation${productQuery}`}>Invitation</a>
-          {" · "}
-          <a href={`/ui-preview/auth?view=${view}&state=invalid${productQuery}`}>Invalid</a>
-        </nav>
-        <p>
-          Forms and navigation outside the preview are disabled. Values are fictional and cannot
-          authenticate.
-        </p>
-      </div>
+      <PreviewToolbar
+        subtitle="Synthetic data · no real authentication"
+        utilitiesLabel="Authentication previews"
+        utilities={
+          <>
+            <a href="/ui-preview">Back to gallery</a>
+            <a href={`/ui-preview/auth?view=${view}&state=ready`}>Perminister</a>
+            <a href={`/ui-preview/auth?view=${view}&state=ready&product=postparticle`}>PostParticle</a>
+            <a href={`/ui-preview/auth?view=${view}&state=ready&product=visitoring`}>Visitoring</a>
+            <a href={`/ui-preview/auth?view=${view}&state=ready&product=nanogres`}>Nanogres</a>
+            <a href={`/ui-preview/auth?view=authorization&state=loading${productQuery}`}>Loading</a>
+            <a href={`/ui-preview/auth?view=authorization&state=consent${productQuery}`}>Consent</a>
+            <a href={`/ui-preview/auth?view=invitation${productQuery}`}>Invitation</a>
+            <a href={`/ui-preview/auth?view=${view}&state=invalid${productQuery}`}>Invalid</a>
+          </>
+        }
+        note="Forms and navigation outside the preview are disabled. Values are fictional and cannot authenticate."
+      >
+        <PreviewDropdown
+          label="View"
+          value={view}
+          options={[
+            {
+              value: "authorization",
+              label: "Authorization",
+              href: `/ui-preview/auth?view=authorization&state=${loading ? "loading" : consent ? "consent" : invalid ? "invalid" : "ready"}${productQuery}`,
+            },
+            {
+              value: "invitation",
+              label: "Invitation",
+              href: `/ui-preview/auth?view=invitation${productQuery}`,
+            },
+          ]}
+        />
+      </PreviewToolbar>
       {loading ? (
         <SitePageSkeleton variant="authorization" />
       ) : view === "authorization" ? (

@@ -28,7 +28,14 @@ export function ProductAccessGrantCard({
   productId: string;
 }) {
   const actions = grant.grants.flatMap((item) => item.actions);
-  const memberLabel = email ?? `Product member · ${grant.subjectId.slice(0, 8)}`;
+  const memberName = [productMember?.firstName, productMember?.lastName]
+    .filter(Boolean)
+    .join(" ");
+  const memberLabel = memberName
+    ? email
+      ? `${memberName} (${email})`
+      : memberName
+    : email ?? `Product member · ${grant.subjectId.slice(0, 8)}`;
   const accessLabel = grant.accessRole?.name ?? "Custom permissions";
   const canChangeGrantStatus =
     grant.status === "active" || productMember?.membership.status === "active";
@@ -157,7 +164,10 @@ export function AccessGrantCreationSection({
                 placeholder="Select a product member"
                 options={eligibleMembers.map((member) => ({
                   value: member.membership.subjectId,
-                  label: member.email ?? "Account unavailable",
+                  label:
+                    [member.firstName, member.lastName].filter(Boolean).join(" ") && member.email
+                      ? `${[member.firstName, member.lastName].filter(Boolean).join(" ")} (${member.email})`
+                      : member.email ?? "Account unavailable",
                 }))}
               />
             </label>

@@ -20,6 +20,7 @@ export {
   currentAccountProfile,
   type DashboardData,
   deleteAccountForAdministrator,
+  getAccountForAdministrator,
   listAccountsForAdministrator,
   loadDashboardData,
   type PublicAccount,

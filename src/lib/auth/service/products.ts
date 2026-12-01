@@ -38,6 +38,8 @@ import {
 export interface ProductMemberView {
   membership: OrganizationMembershipRecord;
   email: string | null;
+  firstName: string | null;
+  lastName: string | null;
   emailVerified: boolean;
 }
 

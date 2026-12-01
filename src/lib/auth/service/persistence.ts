@@ -238,6 +238,8 @@ export function mapMembershipsToSubjectContact<T extends { subjectId: string }>(
     return {
       membership,
       email: subject?.primaryEmail ?? null,
+      firstName: subject?.firstName ?? null,
+      lastName: subject?.lastName ?? null,
       emailVerified: !!subject?.emailVerifiedAt,
     };
   });

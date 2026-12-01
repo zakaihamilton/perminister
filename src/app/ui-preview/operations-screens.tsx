@@ -1,4 +1,5 @@
 import { AccountsSection } from "@/components/accounts-section";
+import { AdminAccountDetailsForm } from "@/components/admin-account-details-form";
 import { ActivityFeed } from "@/components/activity-feed";
 import { ActivityPagination } from "@/components/activity-pagination";
 import { DashboardHeading } from "@/components/dashboard-shell";
@@ -22,10 +23,16 @@ export function OperationsPreviewScreens({ context }: { context: PreviewContext 
       )}
       {screen === "operations-accounts" && (
         <>
-          <DashboardHeading description="View registered accounts and manage their status or access." />
+          <DashboardHeading description="View registered accounts and manage their details, status, or access." />
           <AccountsSection accounts={empty ? [] : accounts} />
         </>
       )}
+      {screen === "operations-account-edit" ? (
+        <>
+          <DashboardHeading description="Change the name or email address shown across this account and its memberships." />
+          <AdminAccountDetailsForm account={accounts[0]} />
+        </>
+      ) : null}
       {screen === "operations-requests" && (
         <>
           <DashboardHeading description="Review pending requests to create an organization." />
