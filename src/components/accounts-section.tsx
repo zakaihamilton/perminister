@@ -27,16 +27,15 @@ export function AccountsSection({
                 {account.administrator ? " · Platform administrator" : ""}
               </span>
             </p>
-            {!account.administrator ? (
-              <AdminAccountActions
-                subjectId={account.subjectId}
-                email={account.email}
-                status={account.status}
-                operationsOrganizationId={operationsOrganizationId}
-              />
-            ) : (
-              <span className="record-badge active">Platform administrator</span>
-            )}
+            <AdminAccountActions
+              subjectId={account.subjectId}
+              email={account.email}
+              firstName={account.firstName}
+              lastName={account.lastName}
+              status={account.status}
+              administrator={account.administrator}
+              operationsOrganizationId={operationsOrganizationId}
+            />
           </article>
         ))}
       </div>

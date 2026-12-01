@@ -1,16 +1,23 @@
 import "server-only";
 
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   deleteAccountForAdministrator,
   getCurrentSession,
+  issueEmailAction,
   retireLegacyAccess,
   revokeSession,
+  updateAccountDetailsForAdministrator,
   updateAccountProfile,
   updateAccountStatus,
 } from "@/lib/auth/service";
+import {
+  browserOriginFromHeaders,
+  isMailDeliveryConfigured,
+  sendVerificationEmail,
+} from "@/lib/auth/mail";
 import { operationsHref } from "@/lib/operations-navigation";
 import {
   dashboardReturnTo,
@@ -53,6 +60,81 @@ export async function retireLegacyAccessAction(formData: FormData): Promise<void
       `/dashboard/operations/legacy-access?retired=${retired.grants},${retired.keys}`,
       operationsOrganizationId,
     ),
+  );
+}
+
+export async function updateAccountDetailsAction(formData: FormData): Promise<void> {
+  const { current, organizationId: operationsOrganizationId } =
+    await requireOperationsAdministratorContext(formData, "/dashboard?notice=admin-required");
+  const subjectId = firstValue(formData, "subjectId");
+  let result: Awaited<ReturnType<typeof updateAccountDetailsForAdministrator>>;
+  try {
+    result = await updateAccountDetailsForAdministrator(current.subject.subjectId, subjectId, {
+      firstName: firstValue(formData, "firstName"),
+      lastName: firstValue(formData, "lastName"),
+      email: firstValue(formData, "primaryEmail"),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    const errorCode = message.startsWith("An account with this email address already exists.")
+      ? "account-details-email-in-use"
+      : message.startsWith("Enter a valid email address.") ||
+          message.startsWith("First name must") ||
+          message.startsWith("Last name must")
+        ? "account-details-invalid"
+        : message.startsWith("Add the new administrator address")
+          ? "account-details-admin-email-managed"
+          : "account-details-update-failed";
+    redirect(
+      operationsHref(
+        `/dashboard/operations/accounts?error=${errorCode}`,
+        operationsOrganizationId,
+      ),
+    );
+  }
+
+  revalidatePath("/dashboard/operations/accounts");
+  const accountsPath = "/dashboard/operations/accounts";
+  if (result.emailChanged && isMailDeliveryConfigured()) {
+    let verificationSent = false;
+    let verificationFailed = false;
+    try {
+      const verification = await issueEmailAction(result.subjectId, "verify-email");
+      if (verification) {
+        const origin = browserOriginFromHeaders(await headers());
+        await sendVerificationEmail(verification.email, verification.token, { origin });
+        verificationSent = true;
+      }
+    } catch {
+      verificationFailed = true;
+    }
+    if (verificationFailed) {
+      redirect(
+        operationsHref(
+          `${accountsPath}?notice=account-email-verification-failed`,
+          operationsOrganizationId,
+        ),
+      );
+    }
+    if (verificationSent) {
+      redirect(
+        operationsHref(
+          `${accountsPath}?notice=account-email-verification-sent`,
+          operationsOrganizationId,
+        ),
+      );
+    }
+  }
+  if (result.emailChanged && !isMailDeliveryConfigured()) {
+    redirect(
+      operationsHref(
+        `${accountsPath}?notice=account-email-verification-needed`,
+        operationsOrganizationId,
+      ),
+    );
+  }
+  redirect(
+    operationsHref(`${accountsPath}?notice=account-details-updated`, operationsOrganizationId),
   );
 }
 

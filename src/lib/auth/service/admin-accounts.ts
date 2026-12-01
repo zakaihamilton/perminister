@@ -14,13 +14,20 @@ import { type AuditEntry, auditEntriesForEvents } from "./activity-formatting";
 import {
   listRecordsWithRecovery,
   loadRecord,
+  loadSubjectByEmailUnlocked,
   loadSubjectUnlocked,
   persistRecord,
   requireAdministrator,
   store,
 } from "./persistence";
 import { listSessionsForSubjectUnlocked } from "./sessions";
-import { configuredAdministrators, isAdministrator, isEmailVerifiedOrExempt } from "./validators";
+import {
+  canonicalEmail,
+  configuredAdministrators,
+  isAdministrator,
+  isEmailVerifiedOrExempt,
+  normalizedPersonName,
+} from "./validators";
 
 export interface PublicAccount {
   subjectId: SubjectId;
@@ -71,6 +78,74 @@ async function listAccountsForAdministratorUnlocked(actorId: SubjectId): Promise
     .map((entry) => publicAccount(entry.record))
     .sort((left, right) => (left.email ?? "").localeCompare(right.email ?? ""));
   return accounts.sort((left, right) => (left.email ?? "").localeCompare(right.email ?? ""));
+}
+
+export async function updateAccountDetailsForAdministrator(
+  actorId: SubjectId,
+  subjectIdInput: string,
+  profile: { firstName: string; lastName: string; email: string },
+): Promise<{ emailChanged: boolean; subjectId: SubjectId }> {
+  assertOpaqueId(subjectIdInput);
+  const firstName = normalizedPersonName(profile.firstName, "First");
+  const lastName = normalizedPersonName(profile.lastName, "Last");
+
+  return authMutationQueue.run(async () => {
+    const actor = await requireAdministrator(actorId);
+    const current = await loadSubjectUnlocked(subjectIdInput);
+    if (!current || current.deletedAt) throw new Error("Account not found.");
+
+    const emailInput = profile.email.trim();
+    let primaryEmail: string | null = null;
+    if (emailInput) {
+      primaryEmail = canonicalEmail(emailInput);
+    } else if (current.primaryEmail !== null) {
+      throw new Error("Enter a valid email address.");
+    }
+
+    const emailChanged = primaryEmail !== current.primaryEmail;
+    if (emailChanged) {
+      const administratorEmails = configuredAdministrators();
+      if (
+        current.primaryEmail &&
+        administratorEmails.has(current.primaryEmail.toLowerCase()) &&
+        (!primaryEmail || !administratorEmails.has(primaryEmail))
+      ) {
+        throw new Error(
+          "Add the new administrator address to PERMINISTER_ADMIN_EMAILS before changing this email address.",
+        );
+      }
+      if (primaryEmail) {
+        const existing = await loadSubjectByEmailUnlocked(primaryEmail);
+        if (existing && existing.subjectId !== current.subjectId) {
+          throw new Error("An account with this email address already exists.");
+        }
+      }
+    }
+
+    if (
+      current.firstName === firstName &&
+      current.lastName === lastName &&
+      !emailChanged
+    ) {
+      return { emailChanged: false, subjectId: current.subjectId };
+    }
+
+    const next: SubjectRecord = {
+      ...current,
+      firstName,
+      lastName,
+      primaryEmail,
+      emailVerifiedAt: emailChanged ? null : current.emailVerifiedAt,
+      emailVerificationExempt: emailChanged ? false : current.emailVerificationExempt,
+      authVersion: current.authVersion + (emailChanged ? 1 : 0),
+      updatedAt: new Date().toISOString(),
+    };
+    await persistRecord(next, "identity.admin-profile-updated", {
+      kind: "subject",
+      subjectId: actor.subjectId,
+    });
+    return { emailChanged, subjectId: current.subjectId };
+  });
 }
 
 export async function retireLegacyAccess(
