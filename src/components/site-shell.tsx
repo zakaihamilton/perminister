@@ -1,7 +1,5 @@
 import Link from "next/link";
-import { ProductSwitcher } from "panel-frame-ui";
 import { ThemeControl } from "@/components/theme-control";
-import { SUITE_PRODUCTS, SUITE_PRODUCT_LINKS_DISABLED } from "@/lib/suite-products";
 import { getCurrentSession } from "@/lib/auth/service";
 
 type ActivePage = "home" | "dashboard" | "developers" | "none";
@@ -57,12 +55,6 @@ export async function SiteHeader({
       <div className="site-header-inner">
         <Brand />
         <nav className="primary-nav" aria-label="Main navigation">
-          <ProductSwitcher
-            className="pf-product-switcher-public"
-            currentProductId="perminister"
-            disabled={SUITE_PRODUCT_LINKS_DISABLED}
-            products={SUITE_PRODUCTS}
-          />
           <Link href="/" aria-current={active === "home" ? "page" : undefined}>
             Overview
           </Link>

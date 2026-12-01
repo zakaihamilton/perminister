@@ -1,11 +1,10 @@
-import { DashboardShell as PanelFrameDashboardShell, ProductSwitcher } from "panel-frame-ui";
+import { DashboardShell as PanelFrameDashboardShell } from "panel-frame-ui";
 import type { ReactNode } from "react";
 import { DashboardBreadcrumbs } from "@/components/dashboard-breadcrumbs";
 import { DashboardNavigation } from "@/components/dashboard-navigation";
 import { OrganizationSwitcher } from "@/components/organization-switcher";
 import { BrandContent } from "@/components/site-shell";
 import { ThemeControl } from "@/components/theme-control";
-import { SUITE_PRODUCTS, SUITE_PRODUCT_LINKS_DISABLED } from "@/lib/suite-products";
 import type { OrganizationSummary } from "@/lib/auth/service";
 import type { DashboardBreadcrumbProduct } from "@/lib/dashboard-breadcrumbs";
 import styles from "./dashboard-shell.module.css";
@@ -113,13 +112,6 @@ export function DashboardLayoutFrame({
   return (
     <PanelFrameDashboardShell
       brand={<BrandContent />}
-      productSwitcher={
-        <ProductSwitcher
-          currentProductId="perminister"
-          disabled={SUITE_PRODUCT_LINKS_DISABLED}
-          products={SUITE_PRODUCTS}
-        />
-      }
       sidebarContext={
         organizationSwitcher !== undefined
           ? organizationSwitcher
