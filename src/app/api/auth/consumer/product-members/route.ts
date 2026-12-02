@@ -11,10 +11,7 @@ import {
   sendProductInvitationEmail,
 } from "@/lib/auth/mail";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
-import {
-  productOrganizationIdFromBody,
-  systemConceptsEffectiveRole,
-} from "@/lib/auth/consumer-product-role-route";
+import { productOrganizationIdFromBody } from "@/lib/auth/consumer-product-role-route";
 import {
   assignProductRoleToExistingAccount,
   createProductInvitation,
@@ -24,6 +21,7 @@ import {
   revokeProductInvitation,
 } from "@/lib/auth/service";
 import {
+  systemConceptsEffectiveRole,
   systemConceptsProductRoles,
   SYSTEM_CONCEPTS_PRODUCT_ID,
 } from "@/lib/auth/system-concepts-roles";
