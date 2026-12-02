@@ -1,4 +1,5 @@
 import type { ProductAccessRole } from "./access-roles";
+import type { OrganizationMembershipRecord } from "./domain";
 
 export const SYSTEM_CONCEPTS_PRODUCT_ID = "systemconcepts";
 export const SYSTEM_CONCEPTS_ROLE_IDS = [
@@ -34,4 +35,39 @@ export function isSystemConceptsProductRole(
   productId = SYSTEM_CONCEPTS_PRODUCT_ID,
 ): boolean {
   return systemConceptsProductRoles(roles, productId).some((role) => role.id === roleId);
+}
+
+export function systemConceptsEffectiveRole(
+  membership: Pick<OrganizationMembershipRecord, "organizationId" | "permissionGrants"> | null,
+  productId: string,
+  roles: readonly SystemConceptsProductRole[],
+): SystemConceptsProductRole | null {
+  if (!membership) return null;
+  const rolePriority = (role: SystemConceptsProductRole) =>
+    SYSTEM_CONCEPTS_ROLE_IDS.indexOf(role.role);
+  return (membership.permissionGrants ?? [])
+    .flatMap((grant) => {
+      const role = roles.find(
+        (candidate) => candidate.id === grant.accessRole?.id,
+      );
+      if (
+        grant.status !== "active" ||
+        grant.scope.kind !== "product" ||
+        grant.scope.organizationId !== membership.organizationId ||
+        grant.scope.productId !== productId ||
+        !role ||
+        grant.accessRole?.role !== role.role ||
+        !grant.grants.some(
+          (entry) =>
+            entry.scope.kind === "product" &&
+            entry.scope.organizationId === membership.organizationId &&
+            entry.scope.productId === productId &&
+            entry.actions.includes(`${productId}:access:${role.role}`),
+        )
+      ) {
+        return [];
+      }
+      return [role];
+    })
+    .sort((left, right) => rolePriority(right) - rolePriority(left))[0] ?? null;
 }
