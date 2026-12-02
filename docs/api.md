@@ -273,7 +273,8 @@ Perminister platform operator configures email delivery and link routing.
 
 Member management requests use the client ID and secret headers plus the acting user's current
 consumer session bearer token. The session must belong to that client and its configured product.
-Perminister checks the actor's active grant on the requested resource for every operation.
+Perminister checks that the actor is active and has an active member-management grant on the requested
+resource for every operation. The actor's email does not need to be verified when this grant exists.
 
 Members can be managed in workspace or project scopes. `viewer` grants the scope's read action;
 project scopes also support `editor` (read and write) and `admin` (read, write, and member
