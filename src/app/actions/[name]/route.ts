@@ -97,6 +97,7 @@ const actions: Record<string, StableAction> = {
   inviteOrganizationMemberAction,
   inviteProductMemberAction,
   lookupProductWebsiteAction: (formData) => lookupProductWebsiteAction({}, formData),
+  markAccountEmailVerifiedAction,
   moveProductAction: movePrivateProductAction,
   registerAction,
   removeOrganizationMemberAction,
