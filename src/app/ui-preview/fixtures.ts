@@ -92,6 +92,16 @@ export const accounts: PublicAccount[] = [
     administrator: false,
     createdAt,
   },
+  {
+    subjectId: "preview-platform-admin" as PublicAccount["subjectId"],
+    email: "admin@example.test",
+    firstName: "Taylor",
+    lastName: "Admin",
+    status: "active",
+    emailVerified: true,
+    administrator: true,
+    createdAt,
+  },
 ];
 
 export const requests: OrganizationReviewRequest[] = [
