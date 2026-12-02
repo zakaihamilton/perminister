@@ -104,7 +104,7 @@ export function AdminAccountDetailsForm({
         </div>
         {!account.emailVerified && account.email ? (
           <p className="form-hint admin-account-details-note admin-account-verification-note">
-            A platform administrator can confirm this address manually. No email link is sent.
+            Marking the address verified sends no email. Resending sends a link to the address currently on the account.
           </p>
         ) : null}
         <p className="form-hint admin-account-details-note">
