@@ -2,6 +2,24 @@ import { AdminAccountActions } from "@/components/admin-account-actions";
 import { operationsHref } from "@/lib/operations-navigation";
 import type { PublicAccount } from "@/lib/auth/service";
 
+const accountNameCollator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+function accountName(account: PublicAccount): string {
+  return (
+    [account.firstName, account.lastName].filter(Boolean).join(" ") ||
+    account.email ||
+    "Account without a name"
+  );
+}
+
+function compareAccountsByName(left: PublicAccount, right: PublicAccount): number {
+  return (
+    accountNameCollator.compare(accountName(left), accountName(right)) ||
+    accountNameCollator.compare(left.email ?? "", right.email ?? "") ||
+    left.subjectId.localeCompare(right.subjectId)
+  );
+}
+
 export function AccountsSection({
   accounts,
   operationsOrganizationId,
@@ -9,6 +27,8 @@ export function AccountsSection({
   accounts: PublicAccount[];
   operationsOrganizationId?: string;
 }) {
+  const sortedAccounts = [...accounts].sort(compareAccountsByName);
+
   return (
     <section className="dashboard-card operations-accounts">
       <div className="dashboard-card-heading">
@@ -18,14 +38,10 @@ export function AccountsSection({
         </div>
       </div>
       <div className="record-list">
-        {accounts.map((account) => (
+        {sortedAccounts.map((account) => (
           <article className="record-item admin-account-row" key={account.subjectId}>
             <p>
-              <strong>
-                {[account.firstName, account.lastName].filter(Boolean).join(" ") ||
-                  account.email ||
-                  "Account without a name"}
-              </strong>
+              <strong>{accountName(account)}</strong>
               <span>
                 {account.firstName || account.lastName ? `${account.email ?? "No email"} · ` : ""}
                 {account.status === "active" ? "Account active" : "Account disabled"} ·{" "}
