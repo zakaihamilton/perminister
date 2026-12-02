@@ -191,7 +191,7 @@ export async function resendAccountEmailVerificationAction(formData: FormData): 
   } catch {
     redirect(
       operationsHref(
-        `${accountsPath}?error=account-email-verification-failed`,
+        `${accountsPath}?error=account-email-verification-issue-failed`,
         operationsOrganizationId,
       ),
     );
