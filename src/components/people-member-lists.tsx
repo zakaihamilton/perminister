@@ -14,8 +14,20 @@ type SearchableMember = {
   membership: { role: string };
 };
 
+const memberNameCollator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
 function memberName(member: Pick<SearchableMember, "firstName" | "lastName">): string {
   return [member.firstName, member.lastName].filter(Boolean).join(" ");
+}
+
+function compareMembersByName(left: SearchableMember, right: SearchableMember): number {
+  const leftName = memberName(left) || left.email || "Account unavailable";
+  const rightName = memberName(right) || right.email || "Account unavailable";
+
+  return (
+    memberNameCollator.compare(leftName, rightName) ||
+    memberNameCollator.compare(left.email ?? "", right.email ?? "")
+  );
 }
 
 function memberMatchesQuery(member: SearchableMember, query: string): boolean {
@@ -32,13 +44,17 @@ function MemberSection<T extends SearchableMember>({
   ariaLabel,
   emptyMessage,
   renderItem,
+  sortByName = false,
 }: {
   heading: string;
   members: readonly T[];
   ariaLabel: string;
   emptyMessage: string;
   renderItem: (member: T) => ReactNode;
+  sortByName?: boolean;
 }) {
+  const items = sortByName ? [...members].sort(compareMembersByName) : members;
+
   return (
     <section className="dashboard-card people-card">
       <div className="dashboard-card-heading">
@@ -51,7 +67,7 @@ function MemberSection<T extends SearchableMember>({
       </div>
       <div className="people-list">
         <ClientFilteredList
-          items={members}
+          items={items}
           placeholder="Filter members by name or email..."
           ariaLabel={ariaLabel}
           emptyMessage={emptyMessage}
@@ -248,6 +264,7 @@ export function ProductPeopleMemberList({
       members={members}
       ariaLabel="Filter product members"
       emptyMessage="No product members match your filter."
+      sortByName
       renderItem={(member) => (
         <ProductMemberRow
           key={member.membership.organizationMembershipId}
