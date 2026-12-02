@@ -7,6 +7,7 @@ import {
   deleteAccountForAdministrator,
   getCurrentSession,
   issueEmailAction,
+  markAccountEmailVerifiedForAdministrator,
   retireLegacyAccess,
   revokeSession,
   updateAccountDetailsForAdministrator,
@@ -138,6 +139,32 @@ export async function updateAccountDetailsAction(formData: FormData): Promise<vo
   }
   redirect(
     operationsHref(`${accountsPath}?notice=account-details-updated`, operationsOrganizationId),
+  );
+}
+
+export async function markAccountEmailVerifiedAction(formData: FormData): Promise<void> {
+  const { current, organizationId: operationsOrganizationId } =
+    await requireOperationsAdministratorContext(formData, "/dashboard?notice=admin-required");
+  const subjectId = firstValue(formData, "subjectId");
+  try {
+    await markAccountEmailVerifiedForAdministrator(current.subject.subjectId, subjectId);
+  } catch {
+    redirect(
+      operationsHref(
+        "/dashboard/operations/accounts?error=account-email-verification-failed",
+        operationsOrganizationId,
+      ),
+    );
+  }
+  revalidatePath("/dashboard/operations/accounts");
+  revalidatePath(
+    `/dashboard/operations/accounts/${encodeURIComponent(subjectId)}/edit`,
+  );
+  redirect(
+    operationsHref(
+      "/dashboard/operations/accounts?notice=account-email-verified",
+      operationsOrganizationId,
+    ),
   );
 }
 

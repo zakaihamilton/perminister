@@ -41,6 +41,7 @@ import {
   setOrganizationProductVisibilityAction,
   transferOwnedPublicProductAction,
   transferPublicProductAction,
+  markAccountEmailVerifiedAction,
   updateAccountDetailsAction,
   updateAccountProfileAction,
   updateAccountStatusAction,
