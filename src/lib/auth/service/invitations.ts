@@ -346,6 +346,30 @@ function productRoleForInvitation(product: ProductRecord, accessRoleId: string, 
   return { role, actions: validateActions(role.actions) };
 }
 
+async function productInvitationForMutation(
+  actorId: SubjectId,
+  organizationId: string,
+  productId: string,
+  invitationId: string,
+) {
+  assertOpaqueId(invitationId);
+  const actor = await requireProductRoleUnlocked(
+    actorId,
+    organizationId,
+    productId,
+    ["owner", "admin"],
+  );
+  const current = await loadRecord("organization-invitation", invitationId);
+  if (
+    !current ||
+    current.record.organizationId !== organizationId ||
+    current.record.productId !== productId
+  ) {
+    throw new Error("Invitation not found.");
+  }
+  return { actor, current };
+}
+
 export async function updateProductInvitationAccessRole(
   actorId: SubjectId,
   organizationId: string,
@@ -353,21 +377,16 @@ export async function updateProductInvitationAccessRole(
   invitationId: string,
   accessRoleId: string,
 ): Promise<void> {
-  assertOpaqueId(invitationId);
   await authMutationQueue.run(() =>
     withOrganizationMutationLock(organizationId, async () => {
-      const actor = await requireProductRoleUnlocked(actorId, organizationId, productId, [
-        "owner",
-        "admin",
-      ]);
-      const [current, product] = await Promise.all([
-        loadRecord("organization-invitation", invitationId),
-        store().readProduct(organizationId, productId),
-      ]);
+      const { actor, current } = await productInvitationForMutation(
+        actorId,
+        organizationId,
+        productId,
+        invitationId,
+      );
+      const product = await store().readProduct(organizationId, productId);
       if (
-        !current ||
-        current.record.organizationId !== organizationId ||
-        current.record.productId !== productId ||
         current.record.consumedAt ||
         current.record.revokedAt ||
         Date.parse(current.record.expiresAt) <= Date.now()
@@ -493,21 +512,14 @@ export async function revokeProductInvitation(
   productId: string,
   invitationId: string,
 ): Promise<void> {
-  assertOpaqueId(invitationId);
   await authMutationQueue.run(() =>
     withOrganizationMutationLock(organizationId, async () => {
-      const actor = await requireProductRoleUnlocked(actorId, organizationId, productId, [
-        "owner",
-        "admin",
-      ]);
-      const current = await loadRecord("organization-invitation", invitationId);
-      if (
-        !current ||
-        current.record.organizationId !== organizationId ||
-        current.record.productId !== productId
-      ) {
-        throw new Error("Invitation not found.");
-      }
+      const { actor, current } = await productInvitationForMutation(
+        actorId,
+        organizationId,
+        productId,
+        invitationId,
+      );
       if (current.record.consumedAt || current.record.revokedAt) return;
       await persistRecord(
         { ...current.record, revokedAt: new Date().toISOString() },
