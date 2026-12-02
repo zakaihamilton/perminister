@@ -28,7 +28,8 @@ import {
   accessRoleSnapshot,
   canonicalEmail,
   isEmailVerifiedOrExemptForProduct,
-    validateScope,
+  validateActions,
+  validateScope,
 } from "./validators";
 
 export async function listProductMembers(
