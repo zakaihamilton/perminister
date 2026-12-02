@@ -2,6 +2,7 @@ import {
   consumerServiceError,
   requireConsumerJsonObjectRequest,
   requireConsumerRequestContext,
+  organizationIdFromRequest,
 } from "@/lib/auth/consumer-route";
 import { NO_STORE_HEADERS } from "@/lib/auth/http";
 import {
@@ -40,8 +41,7 @@ export const GET = withApiRoutePerformance(
         { status: 404, headers: NO_STORE_HEADERS },
       );
     }
-    const organizationId = (await import("@/lib/auth/consumer-route"))
-      .organizationIdFromRequest(request);
+    const organizationId = organizationIdFromRequest(request);
     if (organizationId instanceof Response) return organizationId;
     try {
       const [members, invitations, product] = await Promise.all([
