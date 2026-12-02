@@ -89,13 +89,19 @@ describe("consumer product roster API", () => {
       {
         membership: {
           subjectId,
+          organizationId,
           role: "admin",
           permissionGrants: [
             {
               status: "active",
-              scope: { kind: "product", productId: "systemconcepts" },
+              scope: { kind: "product", organizationId, productId: "systemconcepts" },
               accessRole: { id: accessRoleId, name: "Teacher", role: "teacher" },
-              grants: [{ actions: ["systemconcepts:access:teacher"] }],
+              grants: [
+                {
+                  scope: { kind: "product", organizationId, productId: "systemconcepts" },
+                  actions: ["systemconcepts:access:teacher"],
+                },
+              ],
             },
           ],
         },
