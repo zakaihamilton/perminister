@@ -41,6 +41,8 @@ export interface ProductMemberView {
   firstName: string | null;
   lastName: string | null;
   emailVerified: boolean;
+  legacyAccountId?: string | null;
+  username?: string | null;
 }
 
 export interface ProductAccessSummary {

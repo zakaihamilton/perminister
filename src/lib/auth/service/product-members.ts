@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { ProductAccessRole } from "../access-roles";
 import { withOrganizationMutationLock } from "../coordination";
 import {
   assertOpaqueId,
@@ -12,6 +13,7 @@ import {
   type SubjectId,
 } from "../domain";
 import { authMutationQueue } from "../mutation-queue";
+import { resolveConsumerProductRole } from "./product-roles";
 import { requireProductRoleUnlocked } from "./core";
 import {
   appendRecordActivityEvent,
@@ -26,7 +28,6 @@ import {
   accessRoleSnapshot,
   canonicalEmail,
   isEmailVerifiedOrExemptForProduct,
-  validateActions,
   validateScope,
 } from "./validators";
 
@@ -53,10 +54,11 @@ async function productMemberMutationContextUnlocked(
   organizationId: string,
   productId: string,
   subjectId: SubjectId,
+  roles: readonly OrganizationRole[] = ["owner"],
 ) {
-  const owner = await requireProductRoleUnlocked(actorId, organizationId, productId, ["owner"]);
+  const actor = await requireProductRoleUnlocked(actorId, organizationId, productId, roles);
   const current = await store().readOrganizationMembership(organizationId, subjectId, productId);
-  return { owner, current };
+  return { actor, current };
 }
 
 type ProductMemberMutationContext = Awaited<
@@ -69,6 +71,7 @@ async function withProductMemberMutation<Result>(
   productId: string,
   subjectId: string,
   operation: (context: ProductMemberMutationContext) => Promise<Result>,
+  roles: readonly OrganizationRole[] = ["owner"],
 ): Promise<Result> {
   assertOpaqueId(subjectId);
   return authMutationQueue.run(() =>
@@ -79,6 +82,7 @@ async function withProductMemberMutation<Result>(
           organizationId,
           productId,
           subjectId as SubjectId,
+          roles,
         ),
       ),
     ),
@@ -97,7 +101,7 @@ export async function updateProductMemberRole(
     organizationId,
     productId,
     subjectId,
-    async ({ owner, current }) => {
+    async ({ actor, current }) => {
       if (!current || current.status !== "active") throw new Error("Product member not found.");
       if (current.role === role) return;
       const members = await store().listOrganizationMemberships(organizationId, productId);
@@ -113,7 +117,7 @@ export async function updateProductMemberRole(
       await persistRecord(
         { ...current, role, updatedAt: new Date().toISOString() },
         "product.member-role-updated",
-        { kind: "subject", subjectId: owner.subjectId },
+        { kind: "subject", subjectId: actor.subjectId },
         { changes: [{ field: "role", before: current.role, after: role }] },
       );
     },
@@ -131,8 +135,11 @@ export async function removeProductMember(
     organizationId,
     productId,
     subjectId,
-    async ({ owner, current }) => {
+    async ({ actor, current }) => {
       if (!current) throw new Error("Product member not found.");
+			if (actor.role === "admin" && current.role === "owner") {
+				throw new Error("Only the product owner can remove another product owner.");
+      }
       if (current.status === "active" && current.role === "owner") {
         const owners = (
           await store().listOrganizationMemberships(organizationId, productId)
@@ -158,7 +165,7 @@ export async function removeProductMember(
         };
         await persistRecord(disabled, "product.member-removed", {
           kind: "subject",
-          subjectId: owner.subjectId,
+          subjectId: actor.subjectId,
         });
       }
       const keys = (await listRecordsWithRecovery("api-key"))
@@ -175,10 +182,11 @@ export async function removeProductMember(
         await persistRecord(
           { ...key, status: "revoked", revokedAt: new Date().toISOString() },
           "product.member-keys-revoked",
-          { kind: "subject", subjectId: owner.subjectId },
+          { kind: "subject", subjectId: actor.subjectId },
         );
       }
     },
+    ["owner", "admin"],
   );
 }
 
@@ -221,15 +229,11 @@ export async function addExistingProductMemberByEmail(
       if (product.archivedAt || product.deletionStartedAt || product.deletedAt) {
         throw new Error("This product is archived. Restore it before making changes.");
       }
-      const role = product.accessRoles?.find((item) => item.id === accessRoleId);
-      if (!role) throw new Error("Choose an access role configured for this product.");
-      if (role.deprecated) {
-        throw new Error("This product permission set has been retired and cannot be assigned.");
-      }
-      if (role.scopeKinds && !role.scopeKinds.includes("product")) {
-        throw new Error("Choose a permission set that supports product access.");
-      }
-      const actions = validateActions(role.actions);
+      const { role, actions } = resolveConsumerProductRole(
+        product,
+        accessRoleId,
+        scope.productId,
+      );
       const target = await loadSubjectByEmailUnlocked(email);
       if (
         !target ||
@@ -276,18 +280,13 @@ export async function addExistingProductMemberByEmail(
       const actor = { kind: "subject" as const, subjectId: actorMembership.subjectId };
       const grantExists = activeProductGrants.length > 0;
       if (!grantExists) {
-        const permissionGrant: MembershipRecord = {
-          kind: "membership",
-          schemaVersion: 1,
-          membershipId: newMembershipId(),
-          subjectId: target.subjectId,
+        const permissionGrant = createProductPermissionGrant(
+          target.subjectId,
           scope,
-          grants: [{ scope, actions }],
-          accessRole: accessRoleSnapshot(role),
-          status: "active",
-          createdAt: now,
-          updatedAt: now,
-        };
+          role,
+          actions,
+          now,
+        );
         if (productMembership) {
           await persistRecord(permissionGrant, "permission.granted", actor, {
             accessRoleName: role.name,
@@ -348,6 +347,223 @@ export async function addExistingProductMemberByEmail(
         }
       }
       return grantExists ? "already-assigned" : "added";
+    }),
+  );
+}
+
+function createProductPermissionGrant(
+  subjectId: SubjectId,
+  scope: MembershipRecord["scope"],
+  role: ProductAccessRole,
+  actions: string[],
+  now: string,
+): MembershipRecord {
+  return {
+    kind: "membership",
+    schemaVersion: 1,
+    membershipId: newMembershipId(),
+    subjectId,
+    scope,
+    grants: [{ scope, actions }],
+    accessRole: accessRoleSnapshot(role),
+    status: "active",
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+async function applyProductRoleToMembershipUnlocked(
+  actorId: SubjectId,
+  membership: OrganizationMembershipRecord,
+  scope: ReturnType<typeof validateScope>,
+  role: ProductAccessRole,
+  actions: string[],
+): Promise<"added" | "updated" | "already-assigned"> {
+  const now = new Date().toISOString();
+  const productGrants = (membership.permissionGrants ?? []).filter(
+    (grant) =>
+      grant.scope.kind === "product" &&
+      grant.scope.organizationId === scope.organizationId &&
+      grant.scope.productId === scope.productId,
+  );
+  const selected =
+    productGrants.find((grant) => grant.accessRole?.id === role.id) ?? productGrants[0];
+  if (!selected) {
+    const permissionGrant: MembershipRecord = {
+      kind: "membership",
+      schemaVersion: 1,
+      membershipId: newMembershipId(),
+      subjectId: membership.subjectId,
+      scope,
+      grants: [{ scope, actions }],
+      accessRole: accessRoleSnapshot(role),
+      status: "active",
+      createdAt: now,
+      updatedAt: now,
+    };
+    await persistRecord(permissionGrant, "permission.granted", {
+      kind: "subject",
+      subjectId: actorId,
+    }, {
+      accessRoleName: role.name,
+      changes: [{ field: "actions", before: [], after: actions }],
+    });
+    return "added";
+  }
+
+  const unchanged =
+    selected.status === "active" &&
+    selected.accessRole?.id === role.id &&
+    productGrants.filter((grant) => grant.status === "active").length === 1 &&
+    JSON.stringify(selected.grants.flatMap((grant) => grant.actions)) ===
+      JSON.stringify(actions);
+  if (unchanged) return "already-assigned";
+
+  const updated: MembershipRecord = {
+    ...selected,
+    scope,
+    grants: [{ scope, actions }],
+    accessRole: accessRoleSnapshot(role),
+    status: "active",
+    updatedAt: now,
+  };
+  await persistRecord(updated, "permission.granted", {
+    kind: "subject",
+    subjectId: actorId,
+  }, {
+    accessRoleName: role.name,
+    changes: [{ field: "actions", before: selected.grants.flatMap((grant) => grant.actions), after: actions }],
+  });
+  for (const grant of productGrants) {
+    if (grant.membershipId === selected.membershipId || grant.status === "disabled") continue;
+    await persistRecord(
+      { ...grant, status: "disabled", updatedAt: now },
+      "permission.revoked",
+      { kind: "subject", subjectId: actorId },
+      { changes: [{ field: "status", before: "active", after: "disabled" }] },
+    );
+  }
+  return "updated";
+}
+
+export async function setProductMemberAccessRole(
+  actorId: SubjectId,
+  organizationId: string,
+  productId: string,
+  subjectId: string,
+  accessRoleId: string,
+): Promise<"added" | "updated" | "already-assigned"> {
+  assertOpaqueId(subjectId);
+  const scope = validateScope({
+    kind: "product",
+    organizationId: organizationId as OrganizationId,
+    productId,
+  });
+  return authMutationQueue.run(() =>
+    withOrganizationMutationLock(scope.organizationId, async () => {
+      const actor = await requireProductRoleUnlocked(
+        actorId,
+        scope.organizationId,
+        scope.productId,
+        ["owner", "admin"],
+      );
+      const [product, membership] = await Promise.all([
+        store().readProduct(scope.organizationId, scope.productId),
+        store().readOrganizationMembership(scope.organizationId, subjectId as SubjectId, scope.productId),
+      ]);
+      if (!product || product.archivedAt || product.deletionStartedAt || product.deletedAt) {
+        throw new Error("Choose a product in this organization.");
+      }
+      if (!membership || membership.status !== "active") {
+        throw new Error("Product member not found.");
+      }
+      const { role, actions } = resolveConsumerProductRole(product, accessRoleId, productId);
+      return applyProductRoleToMembershipUnlocked(actor.subjectId, membership, scope, role, actions);
+    }),
+  );
+}
+
+export async function assignProductRoleToExistingAccount(
+  actorId: SubjectId,
+  organizationId: string,
+  productId: string,
+  emailInput: string,
+  accessRoleId: string,
+): Promise<boolean> {
+  const scope = validateScope({
+    kind: "product",
+    organizationId: organizationId as OrganizationId,
+    productId,
+  });
+  const email = canonicalEmail(emailInput);
+  return authMutationQueue.run(() =>
+    withOrganizationMutationLock(scope.organizationId, async () => {
+      const actor = await requireProductRoleUnlocked(
+        actorId,
+        scope.organizationId,
+        scope.productId,
+        ["owner", "admin"],
+      );
+      const product = await store().readProduct(scope.organizationId, scope.productId);
+      if (!product || product.archivedAt || product.deletionStartedAt || product.deletedAt) {
+        throw new Error("Choose a product in this organization.");
+      }
+      const { role, actions } = resolveConsumerProductRole(product, accessRoleId, productId);
+      const target = await loadSubjectByEmailUnlocked(email);
+      if (
+        !target ||
+        target.status !== "active" ||
+        !isEmailVerifiedOrExemptForProduct(target, scope.productId)
+      ) {
+        return false;
+      }
+      const current = await store().readOrganizationMembership(
+        scope.organizationId,
+        target.subjectId,
+        scope.productId,
+      );
+      if (current?.status === "disabled") {
+        throw new Error("This person's product membership is disabled. Reactivate it before assigning a role.");
+      }
+      if (current?.status === "active") {
+        await applyProductRoleToMembershipUnlocked(actor.subjectId, current, scope, role, actions);
+        return true;
+      }
+
+      const now = new Date().toISOString();
+      const permissionGrant = createProductPermissionGrant(
+        target.subjectId,
+        scope,
+        role,
+        actions,
+        now,
+      );
+      const membership: OrganizationMembershipRecord = {
+        kind: "organization-membership",
+        schemaVersion: 1,
+        organizationMembershipId: newOrganizationMembershipId(),
+        organizationId: scope.organizationId,
+        productId: scope.productId,
+        subjectId: target.subjectId,
+        role: "member",
+        status: "active",
+        permissionGrants: [permissionGrant],
+        createdAt: now,
+        updatedAt: now,
+      };
+      const actorRecord = { kind: "subject" as const, subjectId: actor.subjectId };
+      await persistRecord(membership, "product.member-added", actorRecord, {
+        accessRoleName: role.name,
+        changes: [
+          { field: "role", before: "None", after: "member" },
+          { field: "actions", before: [], after: actions },
+        ],
+      });
+      await appendRecordActivityEvent(permissionGrant, "permission.granted", actorRecord, {
+        accessRoleName: role.name,
+        changes: [{ field: "actions", before: [], after: actions }],
+      });
+      return true;
     }),
   );
 }

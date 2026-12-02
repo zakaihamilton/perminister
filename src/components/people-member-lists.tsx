@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { ClientFilteredList } from "@/components/client-filtered-list";
 import { ConfirmationActionControl } from "@/components/confirmation-action-control";
 import { CustomDropdown } from "@/components/custom-dropdown";
 import { ProductMemberRemoveControl } from "@/components/product-member-remove-control";
+import type { ProductAccessRole } from "@/lib/auth/access-roles";
 import type { OrganizationMemberView, ProductMemberView } from "@/lib/auth/service";
 
 type SearchableMember = {
@@ -155,11 +157,13 @@ function OrganizationMemberRow({
 
 function ProductMemberRow({
   isOwner,
+  accessRoles,
   member,
   organizationId,
   productId,
 }: {
   isOwner: boolean;
+  accessRoles: readonly ProductAccessRole[];
   member: ProductMemberView;
   organizationId: string;
   productId: string;
@@ -167,6 +171,19 @@ function ProductMemberRow({
   const { membership, email, emailVerified } = member;
   const name = memberName(member);
   const memberLabel = name || email || "Account unavailable";
+  const productGrant = membership.permissionGrants?.find(
+    (grant) =>
+      grant.status === "active" &&
+      grant.scope.kind === "product" &&
+      grant.scope.organizationId === organizationId &&
+      grant.scope.productId === productId,
+  );
+  const productRoleName = productGrant?.accessRole?.id
+    ? accessRoles.find((role) => role.id === productGrant.accessRole?.id)?.name
+    : undefined;
+  const productAccessLabel = productRoleName ?? productGrant?.accessRole?.name ??
+    (productGrant ? "Custom permissions" : "Unassigned");
+  const memberPath = `/dashboard/${encodeURIComponent(organizationId)}/products/${encodeURIComponent(productId)}/people/${encodeURIComponent(membership.subjectId)}`;
 
   return (
     <article className="people-row">
@@ -174,10 +191,12 @@ function ProductMemberRow({
         {(name || email || "?").slice(0, 1).toUpperCase()}
       </div>
       <div className="people-identity">
-        <strong>{memberLabel}</strong>
+        <strong>
+          <Link href={memberPath}>{memberLabel}</Link>
+        </strong>
         <small>
           {name && email ? `${email} · ` : ""}
-          {emailVerified ? "Verified email" : "Email not verified"}
+          {emailVerified ? "Verified email" : "Email not verified"} · Product access: {productAccessLabel}
         </small>
       </div>
       {isOwner ? (
@@ -248,11 +267,13 @@ export function OrganizationPeopleMemberList({
 }
 
 export function ProductPeopleMemberList({
+  accessRoles,
   isOwner,
   members,
   organizationId,
   productId,
 }: {
+  accessRoles: readonly ProductAccessRole[];
   isOwner: boolean;
   members: ProductMemberView[];
   organizationId: string;
@@ -267,6 +288,7 @@ export function ProductPeopleMemberList({
       sortByName
       renderItem={(member) => (
         <ProductMemberRow
+          accessRoles={accessRoles}
           key={member.membership.organizationMembershipId}
           isOwner={isOwner}
           member={member}

@@ -24,16 +24,16 @@ Use the screen and scenario controls to inspect synthetic route states. The gall
 
 The gallery uses the application's production components:
 
-| Screens                                                                                         | Coverage                                                                   |
-| ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `overview`, `products`, `members`, `keys`                                                       | Summary, product catalog, organization members and synthetic API keys      |
-| `settings`, `activity`, `profile`, `sessions`                                                   | Organization settings, activity, account details and signed-in devices     |
-| `product-overview`, `product-move`, `product-people`, `product-access`, `product-roles`         | Details, private moves, members, permissions and permission sets           |
-| `product-clients`, `client-edit`, `product-keys`, `product-activity`                            | Populated/empty client list, client settings, keys and activity            |
-| `product-new`, `product-role-new`, `product-role-edit`                                          | Product and permission set forms, including editing                        |
-| `product-client-new`, `product-invite`, `product-access-new`                                    | App client, invitation, and permission grant forms                         |
-| `key-new`, `organization-new`                                                                   | API key and organization request forms                                     |
-| `operations`, `operations-accounts`, `operations-account-edit`                                  | Platform admin links, account controls, and account details form           |
+| Screens                                                                                                   | Coverage                                                                         |
+| --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `overview`, `products`, `members`, `keys`                                                                 | Summary, product catalog, organization members and synthetic API keys            |
+| `settings`, `activity`, `profile`, `sessions`                                                             | Organization settings, activity, account details and signed-in devices           |
+| `product-overview`, `product-move`, `product-people`, `product-member`, `product-access`, `product-roles` | Details, private moves, members, member details, permissions and permission sets |
+| `product-clients`, `client-edit`, `product-keys`, `product-activity`                                      | Populated/empty client list, client settings, keys and activity                  |
+| `product-new`, `product-role-new`, `product-role-edit`                                                    | Product and permission set forms, including editing                              |
+| `product-client-new`, `product-invite`, `product-access-new`                                              | App client, invitation, and permission grant forms                               |
+| `key-new`, `organization-new`                                                                             | API key and organization request forms                                           |
+| `operations`, `operations-accounts`, `operations-account-edit`                                            | Platform admin links, account controls, and account details form                 |
 
 Run `pnpm run health:responsive` to check the long-breadcrumb and high-volume
 member fixtures at 320, 390, 768, 1024, and 1280 pixels in light and dark
@@ -97,6 +97,7 @@ would leave the gallery are disabled.
 | `/dashboard/[organizationId]/access`                                                                 | Redirect only to organization products.                                                                                                                                                                                                                                                                 |
 | `/dashboard/[organizationId]/products/[productId]`                                                   | `product-overview`: details, visibility and publisher transfer; `product-move`: private move flow with confirmation.                                                                                                                                                                                    |
 | `/dashboard/[organizationId]/products/[productId]/people`                                            | `product-people`: members and synthetic pending invitation.                                                                                                                                                                                                                                             |
+| `/dashboard/[organizationId]/products/[productId]/people/[subjectId]`                                | `product-member`: synthetic account details and product access role assignment.                                                                                                                                                                                                                         |
 | `/dashboard/[organizationId]/products/[productId]/people/invite`                                     | `product-invite`: local mail configuration determines availability.                                                                                                                                                                                                                                     |
 | `/dashboard/[organizationId]/products/[productId]/access`                                            | `product-access`: active and disabled synthetic grants, plus empty state.                                                                                                                                                                                                                               |
 | `/dashboard/[organizationId]/products/[productId]/access/new`                                        | `product-access-new`: grant form with synthetic eligible members.                                                                                                                                                                                                                                       |

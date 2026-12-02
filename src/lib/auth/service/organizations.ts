@@ -18,6 +18,7 @@ import {
 } from "../domain";
 import { authMutationQueue } from "../mutation-queue";
 import { withRequestPerformanceSpan } from "../performance";
+import { systemConceptsProductRoles } from "../system-concepts-roles";
 import {
   getCachedOrganizationDashboardData,
   type OrganizationDashboardData,
@@ -366,8 +367,30 @@ export async function listConsumerOrganizationsForSubject(
       if (organizationResult.status === "rejected") throw organizationResult.reason;
       const organization = organizationResult.value;
       if (!organization) return null;
+      const currentProduct = productResult.status === "fulfilled" ? productResult.value : null;
       const scopedMemberships = detailedAccess
-        ? (grantsByOrganization.get(membership.organizationId) ?? [])
+        ? (grantsByOrganization.get(membership.organizationId) ?? []).filter((grant) => {
+            if (normalizedProductId !== "systemconcepts") return true;
+            const role = systemConceptsProductRoles(currentProduct?.accessRoles).find(
+              (candidate) => candidate.id === grant.accessRole?.id,
+            );
+            return (
+              !!role &&
+              grant.scope.kind === "product" &&
+              grant.scope.organizationId === membership.organizationId &&
+              grant.scope.productId === normalizedProductId &&
+              grant.accessRole?.role === role.role &&
+              grant.grants.some(
+                (permission) =>
+                  permission.scope.kind === "product" &&
+                  permission.scope.organizationId === membership.organizationId &&
+                  permission.scope.productId === normalizedProductId &&
+                  permission.actions.includes(
+                    `${normalizedProductId}:access:${role.role}`,
+                  ),
+              )
+            );
+          })
         : [];
       const permissions = scopedMemberships.flatMap((grant) => grant.grants);
       return {

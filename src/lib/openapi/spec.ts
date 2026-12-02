@@ -85,6 +85,36 @@ function jsonResponse(description: string, schemaRef: string) {
   };
 }
 
+function consumerProductReadOperation(
+  operationId: string,
+  summary: string,
+  responseDescription: string,
+  errorStatus: "401" | "403",
+) {
+  return {
+    operationId,
+    summary,
+    tags: ["Consumer Members"],
+    security: CONSUMER_AND_BEARER_SECURITY,
+    parameters: [
+      TRACE_ID_PARAM_REF,
+      {
+        name: "organizationId",
+        in: "query",
+        required: true,
+        schema: { type: "string", format: "uuid" },
+      },
+    ],
+    responses: {
+      "200": jsonResponse(
+        responseDescription,
+        "#/components/schemas/GenericJsonObject",
+      ),
+      [errorStatus]: ERROR_RESPONSE,
+    },
+  };
+}
+
 function pathParam(name: string, description: string) {
   return {
     name,
@@ -512,6 +542,110 @@ export function buildOpenApiSpec(): OpenApiDocument {
           parameters: [TRACE_ID_PARAM_REF, pathParam("subjectId", "Member subject ID")],
           responses: {
             "200": jsonResponse("Member removed", "#/components/schemas/GenericJsonObject"),
+            "401": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/product-members": {
+        get: consumerProductReadOperation(
+          "listConsumerProductMembers",
+          "List active product members and pending invitations",
+          "Product roster and supported product roles",
+          "403",
+        ),
+        post: {
+          operationId: "addConsumerProductMember",
+          summary: "Add an existing account or invite a product member",
+          tags: ["Consumer Members"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: {
+            "200": jsonResponse("Existing product member added", "#/components/schemas/GenericJsonObject"),
+            "201": jsonResponse("Product invitation created", "#/components/schemas/GenericJsonObject"),
+            "403": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/product-members/access": {
+        get: consumerProductReadOperation(
+          "getConsumerProductManagementAccess",
+          "Check the signed-in subject's product Owner/Admin level",
+          "Product management access",
+          "401",
+        ),
+      },
+      "/api/auth/consumer/product-members/{subjectId}": {
+        patch: {
+          operationId: "updateConsumerProductMemberAccessRole",
+          summary: "Change a member's product catalog role without changing their product-management level",
+          tags: ["Consumer Members"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF, pathParam("subjectId", "Member subject ID")],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: {
+            "200": jsonResponse("Product access role updated", "#/components/schemas/GenericJsonObject"),
+            "403": ERROR_RESPONSE,
+          },
+        },
+        delete: {
+          operationId: "removeConsumerProductMember",
+          summary: "Remove a member from a product while retaining their local app data",
+          tags: ["Consumer Members"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [
+            TRACE_ID_PARAM_REF,
+            pathParam("subjectId", "Member subject ID"),
+            { name: "organizationId", in: "query", required: true, schema: { type: "string", format: "uuid" } },
+          ],
+          responses: {
+            "200": jsonResponse("Product membership removed", "#/components/schemas/GenericJsonObject"),
+            "403": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/product-invitations/{invitationId}": {
+        patch: {
+          operationId: "updateConsumerProductInvitationRole",
+          summary: "Change the System Concepts catalog role on a pending product invitation",
+          tags: ["Consumer Members"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF, pathParam("invitationId", "Invitation ID")],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: {
+            "200": jsonResponse("Invitation role updated", "#/components/schemas/GenericJsonObject"),
+            "403": ERROR_RESPONSE,
+          },
+        },
+        delete: {
+          operationId: "cancelConsumerProductInvitation",
+          summary: "Cancel a pending product invitation",
+          tags: ["Consumer Members"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [
+            TRACE_ID_PARAM_REF,
+            pathParam("invitationId", "Invitation ID"),
+            { name: "organizationId", in: "query", required: true, schema: { type: "string", format: "uuid" } },
+          ],
+          responses: {
+            "200": jsonResponse("Product invitation cancelled", "#/components/schemas/GenericJsonObject"),
+            "403": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/product-access": {
+        get: {
+          operationId: "getConsumerProductAccessForSubject",
+          summary: "Check active membership and catalog role for a subject (server-to-server)",
+          tags: ["Consumer Members"],
+          security: CONSUMER_SECURITY,
+          parameters: [
+            TRACE_ID_PARAM_REF,
+            { name: "organizationId", in: "query", required: true, schema: { type: "string", format: "uuid" } },
+            { name: "subjectId", in: "query", required: true, schema: { type: "string", format: "uuid" } },
+          ],
+          responses: {
+            "200": jsonResponse("Current product membership and role", "#/components/schemas/GenericJsonObject"),
             "401": ERROR_RESPONSE,
           },
         },

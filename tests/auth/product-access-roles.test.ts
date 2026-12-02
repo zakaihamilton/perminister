@@ -174,6 +174,51 @@ describe("product access roles", () => {
     ).rejects.toThrow("You do not have permission to manage this product.");
   });
 
+  it("lets product Admins remove product Admins but preserves owners", async () => {
+    const actorMembership = store.records.get(
+      store.key("organization-membership", ORG_MEMBERSHIP_ID),
+    )!.record as Extract<AuthRecord, { kind: "organization-membership" }>;
+    store.seed({ ...actorMembership, role: "admin" });
+    const targetMembership = {
+      kind: "organization-membership",
+      schemaVersion: 1,
+      organizationMembershipId: ROLE_TARGET_MEMBERSHIP_ID,
+      organizationId: ORGANIZATION_ID,
+      productId: SCOPE.productId,
+      subjectId: ROLE_TARGET_SUBJECT_ID,
+      role: "admin",
+      status: "active",
+      permissionGrants: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    } as unknown as AuthRecord;
+    store.seed(targetMembership);
+
+    await service.removeProductMember(
+      SUBJECT_ID as never,
+      ORGANIZATION_ID,
+      SCOPE.productId,
+      ROLE_TARGET_SUBJECT_ID,
+    );
+    await expect(
+      store.readOrganizationMembership(
+        ORGANIZATION_ID,
+        ROLE_TARGET_SUBJECT_ID,
+        SCOPE.productId,
+      ),
+    ).resolves.toMatchObject({ status: "disabled", role: "admin" });
+
+    store.seed({ ...targetMembership, role: "owner", status: "active" } as AuthRecord);
+    await expect(
+      service.removeProductMember(
+        SUBJECT_ID as never,
+        ORGANIZATION_ID,
+        SCOPE.productId,
+        ROLE_TARGET_SUBJECT_ID,
+      ),
+    ).rejects.toThrow("Only the product owner can remove another product owner.");
+  });
+
   it("snapshots role actions into grants and preserves them after role removal", async () => {
     const accessRole = await service.createProductAccessRole(
       SUBJECT_ID as never,

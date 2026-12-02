@@ -143,11 +143,13 @@ export function AddExistingProductMemberSection({
 }
 
 export function ProductPeopleSection({
+  accessRoles,
   isOwner,
   members,
   organizationId,
   productId,
 }: {
+  accessRoles: ProductAccessRole[];
   isOwner: boolean;
   members: ProductMemberView[];
   organizationId: string;
@@ -155,6 +157,7 @@ export function ProductPeopleSection({
 }) {
   return (
     <ProductPeopleMemberList
+      accessRoles={accessRoles}
       isOwner={isOwner}
       members={members}
       organizationId={organizationId}

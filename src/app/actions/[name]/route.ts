@@ -52,6 +52,7 @@ import {
   updateOrganizationNameAction,
   updateOrganizationProductAction,
   updateProductAccessRoleAction,
+  updateProductMemberAccessRoleAction,
   updateProductMemberRoleAction,
   verifyEmailAction,
 } from "@/app/actions";
@@ -130,6 +131,7 @@ const actions: Record<string, StableAction> = {
   updateOrganizationNameAction,
   updateOrganizationProductAction,
   updateProductAccessRoleAction,
+  updateProductMemberAccessRoleAction,
   updateProductMemberRoleAction,
   verifyEmailAction,
 };

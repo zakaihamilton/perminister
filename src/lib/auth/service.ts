@@ -120,6 +120,7 @@ export {
   prepareOrganizationInvitationResend,
   revokeOrganizationInvitation,
   revokeProductInvitation,
+  updateProductInvitationAccessRole,
 } from "./service/invitations";
 export {
   type ConsumerOrganizationAccess,
@@ -169,8 +170,10 @@ export {
 
 export {
   addExistingProductMemberByEmail,
+  assignProductRoleToExistingAccount,
   listProductMembers,
   removeProductMember,
+  setProductMemberAccessRole,
   updateProductMemberRole,
 } from "./service/product-members";
 export {
