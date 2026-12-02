@@ -36,26 +36,6 @@ export function AdminAccountDetailsForm({
           <dd>{new Date(account.createdAt).toLocaleDateString()}</dd>
         </div>
       </dl>
-      {!account.emailVerified && account.email ? (
-        <div>
-          <p className="form-hint admin-account-details-note">
-            A platform administrator can confirm this address manually. No email link is sent.
-          </p>
-          <form action="/actions/markAccountEmailVerifiedAction" method="post">
-            <input type="hidden" name="subjectId" value={account.subjectId} />
-            {operationsOrganizationId ? (
-              <input
-                type="hidden"
-                name="operationsOrganizationId"
-                value={operationsOrganizationId}
-              />
-            ) : null}
-            <button className="button button-secondary" type="submit">
-              Mark email verified
-            </button>
-          </form>
-        </div>
-      ) : null}
       <form
         action="/actions/updateAccountDetailsAction"
         method="post"
@@ -89,17 +69,34 @@ export function AdminAccountDetailsForm({
             defaultValue={account.lastName ?? ""}
           />
         </label>
-        <label className="admin-account-details-email">
-          Primary email
-          <input
-            autoComplete="email"
-            maxLength={254}
-            name="primaryEmail"
-            type="email"
-            required={account.email !== null}
-            defaultValue={account.email ?? ""}
-          />
-        </label>
+        <div className="admin-account-details-email-row">
+          <label className="admin-account-details-email">
+            Primary email
+            <input
+              autoComplete="email"
+              maxLength={254}
+              name="primaryEmail"
+              type="email"
+              required={account.email !== null}
+              defaultValue={account.email ?? ""}
+            />
+          </label>
+          {!account.emailVerified && account.email ? (
+            <button
+              className="button button-secondary"
+              formAction="/actions/markAccountEmailVerifiedAction"
+              formNoValidate
+              type="submit"
+            >
+              Mark email verified
+            </button>
+          ) : null}
+        </div>
+        {!account.emailVerified && account.email ? (
+          <p className="form-hint admin-account-details-note admin-account-verification-note">
+            A platform administrator can confirm this address manually. No email link is sent.
+          </p>
+        ) : null}
         <p className="form-hint admin-account-details-note">
           Changing the email signs out this account and requires email verification before the new
           address can be used for verified account access.
