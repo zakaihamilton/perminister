@@ -81,6 +81,7 @@ const ACTIVITY_SUMMARIES: Readonly<Record<string, string>> = {
   "credential.password-reset": "Reset an account password",
   "identity.admin-provisioned": "Provisioned an account",
   "identity.admin-profile-updated": "Updated account details",
+  "identity.admin-email-verified": "Manually verified an account email",
   "identity.disabled": "Disabled an account",
   "identity.enabled": "Enabled an account",
   "identity.profile-updated": "Updated an account profile",
@@ -140,6 +141,7 @@ const ACTIVITY_SUMMARIES: Readonly<Record<string, string>> = {
 };
 
 const ACTIVITY_CHANGE_LABELS: Readonly<Record<string, string>> = {
+  "email verification": "Email verification",
   actions: "Allowed actions",
   role: "Role",
   status: "Status",
