@@ -168,6 +168,65 @@ export async function markAccountEmailVerifiedAction(formData: FormData): Promis
   );
 }
 
+export async function resendAccountEmailVerificationAction(formData: FormData): Promise<void> {
+  const { organizationId: operationsOrganizationId } =
+    await requireOperationsAdministratorContext(formData, "/dashboard?notice=admin-required");
+  const subjectId = firstValue(formData, "subjectId");
+  const accountsPath = "/dashboard/operations/accounts";
+
+  if (!isMailDeliveryConfigured()) {
+    redirect(
+      operationsHref(
+        `${accountsPath}?error=account-email-verification-mail-not-configured`,
+        operationsOrganizationId,
+      ),
+    );
+  }
+
+  let verification: { email: string; token: string } | null = null;
+  try {
+    verification = await issueEmailAction(subjectId, "verify-email");
+  } catch {
+    redirect(
+      operationsHref(
+        `${accountsPath}?error=account-email-verification-failed`,
+        operationsOrganizationId,
+      ),
+    );
+  }
+  if (!verification) {
+    redirect(
+      operationsHref(
+        `${accountsPath}?error=account-email-verification-unavailable`,
+        operationsOrganizationId,
+      ),
+    );
+  }
+
+  try {
+    const origin = browserOriginFromHeaders(await headers());
+    await sendVerificationEmail(verification.email, verification.token, { origin });
+  } catch {
+    redirect(
+      operationsHref(
+        `${accountsPath}?error=account-email-verification-delivery-failed`,
+        operationsOrganizationId,
+      ),
+    );
+  }
+
+  revalidatePath(accountsPath);
+  revalidatePath(
+    `/dashboard/operations/accounts/${encodeURIComponent(subjectId)}/edit`,
+  );
+  redirect(
+    operationsHref(
+      `${accountsPath}?notice=account-email-verification-resent`,
+      operationsOrganizationId,
+    ),
+  );
+}
+
 export async function updateAccountStatusAction(formData: FormData): Promise<void> {
   const { current, organizationId: operationsOrganizationId } =
     await requireOperationsAdministratorContext(formData, "/dashboard?notice=admin-required");
