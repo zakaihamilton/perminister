@@ -1,8 +1,8 @@
-import { consumerServiceError, organizationIdFromRequest, requireConsumerJsonObjectRequest, requireConsumerRequestContext } from "@/lib/auth/consumer-route";
-import { NO_STORE_HEADERS } from "@/lib/auth/http";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
-import { getProductForOrganization, removeProductMember, setProductMemberAccessRole } from "@/lib/auth/service";
-import { isSystemConceptsProductRole } from "@/lib/auth/system-concepts-roles";
+import {
+  removeSystemConceptsProductAccess,
+  updateSystemConceptsProductRole,
+} from "@/lib/auth/consumer-product-role-route";
 
 export const runtime = "nodejs";
 
@@ -11,57 +11,23 @@ type RouteContext = { params: Promise<{ subjectId: string }> };
 export const PATCH = withApiRoutePerformance(
   "PATCH /api/auth/consumer/product-members/[subjectId]",
   async function PATCH(request: Request, context: RouteContext) {
-    const parsed = await requireConsumerJsonObjectRequest(request, 16 * 1024, "Provide a valid product access role.");
-    if (parsed instanceof Response) return parsed;
-    const { body, ...auth } = parsed;
-    if (auth.client.productId !== "systemconcepts" || typeof body.organizationId !== "string" || typeof body.accessRoleId !== "string") {
-      return Response.json({ error: "Provide a valid product access role." }, { status: 400, headers: NO_STORE_HEADERS });
-    }
-    const organizationId = organizationIdFromRequest(request);
-    if (organizationId instanceof Response) return organizationId;
-    if (body.organizationId.toLowerCase() !== organizationId) {
-      return Response.json({ error: "The organizationId must match the request scope." }, { status: 400, headers: NO_STORE_HEADERS });
-    }
     const { subjectId } = await context.params;
-    try {
-      const product = await getProductForOrganization(
-        auth.current.subject.subjectId,
-        organizationId,
-        auth.client.productId,
-      );
-      if (!isSystemConceptsProductRole(product.accessRoles, body.accessRoleId, auth.client.productId)) {
-        return Response.json({ error: "Choose a supported System Concepts product role." }, { status: 400, headers: NO_STORE_HEADERS });
-      }
-      const status = await setProductMemberAccessRole(
-        auth.current.subject.subjectId,
-        organizationId,
-        auth.client.productId,
-        subjectId,
-        body.accessRoleId,
-      );
-      return Response.json({ updated: true, status }, { headers: NO_STORE_HEADERS });
-    } catch (error) {
-      return consumerServiceError(error, "Product member role could not be updated.");
-    }
+    return updateSystemConceptsProductRole(
+      request,
+      { kind: "member", id: subjectId },
+      "Product member role could not be updated.",
+    );
   },
 );
 
 export const DELETE = withApiRoutePerformance(
   "DELETE /api/auth/consumer/product-members/[subjectId]",
   async function DELETE(request: Request, context: RouteContext) {
-    const auth = await requireConsumerRequestContext(request);
-    if (auth instanceof Response) return auth;
-    if (auth.client.productId !== "systemconcepts") {
-      return Response.json({ error: "Product not found." }, { status: 404, headers: NO_STORE_HEADERS });
-    }
-    const organizationId = organizationIdFromRequest(request);
-    if (organizationId instanceof Response) return organizationId;
     const { subjectId } = await context.params;
-    try {
-      await removeProductMember(auth.current.subject.subjectId, organizationId, auth.client.productId, subjectId);
-      return Response.json({ removed: true }, { headers: NO_STORE_HEADERS });
-    } catch (error) {
-      return consumerServiceError(error, "Product member could not be removed.");
-    }
+    return removeSystemConceptsProductAccess(
+      request,
+      { kind: "member", id: subjectId },
+      "Product member could not be removed.",
+    );
   },
 );
