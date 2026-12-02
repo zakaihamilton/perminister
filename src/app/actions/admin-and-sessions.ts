@@ -19,6 +19,7 @@ import {
   isMailDeliveryConfigured,
   sendVerificationEmail,
 } from "@/lib/auth/mail";
+import { assertOpaqueId, type SubjectId } from "@/lib/auth/domain";
 import { operationsHref } from "@/lib/operations-navigation";
 import {
   dashboardReturnTo,
@@ -185,7 +186,8 @@ export async function resendAccountEmailVerificationAction(formData: FormData): 
 
   let verification: { email: string; token: string } | null = null;
   try {
-    verification = await issueEmailAction(subjectId, "verify-email");
+    assertOpaqueId(subjectId);
+    verification = await issueEmailAction(subjectId as SubjectId, "verify-email");
   } catch {
     redirect(
       operationsHref(
