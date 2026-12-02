@@ -325,6 +325,30 @@ export async function createProductInvitation(
   );
 }
 
+async function productInvitationForMutation(
+  actorId: SubjectId,
+  organizationId: string,
+  productId: string,
+  invitationId: string,
+) {
+  assertOpaqueId(invitationId);
+  const actor = await requireProductRoleUnlocked(
+    actorId,
+    organizationId,
+    productId,
+    ["owner", "admin"],
+  );
+  const current = await loadRecord("organization-invitation", invitationId);
+  if (
+    !current ||
+    current.record.organizationId !== organizationId ||
+    current.record.productId !== productId
+  ) {
+    throw new Error("Invitation not found.");
+  }
+  return { actor, current };
+}
+
 export async function updateProductInvitationAccessRole(
   actorId: SubjectId,
   organizationId: string,
