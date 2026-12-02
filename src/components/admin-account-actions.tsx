@@ -31,7 +31,9 @@ export function AdminAccountActions({
         Edit details
       </Link>
       {administrator ? (
-        <span className="record-badge active">Platform administrator</span>
+        <span className="record-badge active admin-account-administrator">
+          administrator
+        </span>
       ) : (
         <>
           <form action="/actions/updateAccountStatusAction" method="post">
