@@ -21,6 +21,19 @@ type ProductRoleTarget =
   | { kind: "member"; id: string }
   | { kind: "invitation"; id: string };
 
+export function productOrganizationIdFromRequest(
+  request: Request,
+  productId: string,
+): string | Response {
+  if (productId !== SYSTEM_CONCEPTS_PRODUCT_ID) {
+    return Response.json(
+      { error: "Product not found." },
+      { status: 404, headers: NO_STORE_HEADERS },
+    );
+  }
+  return organizationIdFromRequest(request);
+}
+
 export function productOrganizationIdFromBody(
   request: Request,
   value: unknown,
@@ -119,13 +132,10 @@ export async function removeSystemConceptsProductAccess(
 ): Promise<Response> {
   const auth = await requireConsumerRequestContext(request);
   if (auth instanceof Response) return auth;
-  if (auth.client.productId !== SYSTEM_CONCEPTS_PRODUCT_ID) {
-    return Response.json(
-      { error: "Product not found." },
-      { status: 404, headers: NO_STORE_HEADERS },
-    );
-  }
-  const organizationId = organizationIdFromRequest(request);
+  const organizationId = productOrganizationIdFromRequest(
+    request,
+    auth.client.productId,
+  );
   if (organizationId instanceof Response) return organizationId;
   try {
     if (target.kind === "invitation") {
