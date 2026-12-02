@@ -569,6 +569,7 @@
 :where(.appScope) :global(.people-identity small) {
   color: var(--muted);
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 :where(.appScope) :global(.people-row-actions) {
@@ -827,6 +828,36 @@
 
 :where(.appScope) :global(.people-row) {
   min-width: 0;
+}
+
+:where(.appScope) :global(.member-detail-list) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 14px 22px;
+  margin: 0;
+}
+
+:where(.appScope) :global(.member-detail-list > div) {
+  display: grid;
+  gap: 4px;
+}
+
+:where(.appScope) :global(.member-detail-list dt) {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+:where(.appScope) :global(.member-detail-list dd) {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+:where(.appScope) :global(.member-role-form) {
+  grid-template-columns: minmax(220px, 380px) auto;
+  align-items: end;
+  justify-content: start;
 }
 
 :where(.appScope) :global(.pending-invite-row) {
@@ -2440,6 +2471,12 @@
   :where(.appScope) :global(.pending-invite-row) {
     align-items: flex-start;
     flex-direction: column;
+  }
+}
+
+@media (max-width: 720px) {
+  :where(.appScope) :global(.member-role-form) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

@@ -148,7 +148,11 @@ async function requireConsumerScopeManagerUnlocked(
 ): Promise<OrganizationMembershipRecord> {
   const policy = consumerProductPolicy(authenticatedProductId);
   const actor = await loadSubjectUnlocked(actorId);
-  requireVerifiedActiveSubject(actor);
+  if (!actor || actor.status !== "active") {
+    throw new Error("An active account is required.");
+  }
+  // Active account status and the scoped member-management grant below are
+  // sufficient; email verification is not an authorization signal here.
   if (consumerProductState(actor, scope.productId).status !== "active") {
     throw new Error("This account is disabled for the application.");
   }

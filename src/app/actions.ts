@@ -44,6 +44,7 @@ export {
   revokeOrganizationInvitationAction,
   revokeProductInvitationAction,
   updateOrganizationMemberRoleAction,
+  updateProductMemberAccessRoleAction,
   updateProductMemberRoleAction,
 } from "./actions/members-and-invitations";
 

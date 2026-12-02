@@ -22,6 +22,7 @@ import {
   removeProductMember,
   revokeOrganizationInvitation,
   revokeProductInvitation,
+  setProductMemberAccessRole,
   updateOrganizationMemberRole,
   updateProductMemberRole,
 } from "@/lib/auth/service";
@@ -319,6 +320,27 @@ export async function updateProductMemberRoleAction(formData: FormData): Promise
     redirect(`${productPath}?error=member-update`);
   }
   redirect(`${productPath}?notice=member-updated`);
+}
+
+export async function updateProductMemberAccessRoleAction(formData: FormData): Promise<void> {
+  const { current, organizationId, productId, productPath } =
+    await productPeopleActionContext(formData);
+  const subjectId = firstValue(formData, "subjectId");
+  const memberPath = `${productPath}/${encodeURIComponent(subjectId)}`;
+  try {
+    await setProductMemberAccessRole(
+      current.subject.subjectId,
+      organizationId,
+      productId,
+      subjectId,
+      firstValue(formData, "accessRoleId"),
+    );
+  } catch {
+    redirect(`${memberPath}?error=product-access-role-update`);
+  }
+  revalidatePath(productPath);
+  revalidatePath(memberPath);
+  redirect(`${memberPath}?notice=product-access-role-updated`);
 }
 
 export async function removeProductMemberAction(formData: FormData): Promise<void> {

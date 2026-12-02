@@ -185,6 +185,15 @@ export function buildDashboardBreadcrumbs(
         { label: "Invite member" },
       ];
     }
+    if (segments[4] === "people" && segments.length === 6) {
+      return [
+        organizationCrumb,
+        productsCrumb,
+        { label: productName, href: productHref },
+        { label: "Members", href: `${productHref}/people` },
+        { label: "User" },
+      ];
+    }
     if (segments[4] === "access" && segments[5] === "new") {
       return [
         organizationCrumb,

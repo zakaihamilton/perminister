@@ -1,20 +1,27 @@
 import "server-only";
 
 import { randomBytes } from "node:crypto";
+import type { ProductAccessRole } from "../access-roles";
 import { withOrganizationMutationLock } from "../coordination";
 import {
   assertOpaqueId,
+  type MembershipRecord,
   newInvitationId,
+  newMembershipId,
   newOrganizationMembershipId,
   type OrganizationId,
   type OrganizationInvitationRecord,
   type OrganizationMembershipRecord,
+  type ProductRecord,
+  type ResourceScope,
   type SubjectId,
 } from "../domain";
 import { authMutationQueue } from "../mutation-queue";
+import { isSystemConceptsProductRole, SYSTEM_CONCEPTS_PRODUCT_ID } from "../system-concepts-roles";
 import { requireProductRoleUnlocked } from "./core";
 import { equalHex, hashHex } from "./passwords";
 import {
+  appendRecordActivityEvent,
   listRecordsWithRecovery,
   loadApprovedOrganizationUnlocked,
   loadRecord,
@@ -25,7 +32,7 @@ import {
   requireOrganizationRoleUnlocked,
   store,
 } from "./persistence";
-import { canonicalEmail } from "./validators";
+import { accessRoleSnapshot, canonicalEmail, validateActions, validateScope } from "./validators";
 
 const ORGANIZATION_INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -35,6 +42,7 @@ function createInvitationDraft(
   email: string,
   role: OrganizationInvitationRecord["role"],
   productId?: string,
+  accessRoleId?: string,
 ): { invitation: OrganizationInvitationRecord; token: string } {
   const invitationId = newInvitationId();
   const token = `${invitationId}.${randomBytes(32).toString("base64url")}`;
@@ -47,6 +55,7 @@ function createInvitationDraft(
       invitationId,
       organizationId: organizationId as OrganizationId,
       ...(productId ? { productId } : {}),
+      ...(productId && accessRoleId ? { accessRoleId } : {}),
       email,
       role,
       verifierDigestHex: hashHex(token),
@@ -246,6 +255,7 @@ export async function createProductInvitation(
   productId: string,
   emailInput: string,
   role: "admin" | "member",
+  accessRoleIdInput?: string,
 ): Promise<{ invitation: OrganizationInvitationRecord; token: string; productName: string }> {
   const email = canonicalEmail(emailInput);
   return authMutationQueue.run(() =>
@@ -259,6 +269,8 @@ export async function createProductInvitation(
       }
       const product = await store().readProduct(organizationId, productId);
       if (!product) throw new Error("Product not found.");
+      const accessRoleId = accessRoleIdInput?.trim();
+      if (accessRoleId) productRoleForInvitation(product, accessRoleId, productId);
       const target = await loadSubjectByEmailUnlocked(email);
       if (target) {
         const existing = await store().readOrganizationMembership(
@@ -268,6 +280,8 @@ export async function createProductInvitation(
         );
         if (existing?.status === "active")
           throw new Error("This person is already a product member.");
+        if (existing?.status === "disabled")
+          throw new Error("This person's product membership is disabled. Reactivate it in Perminister before inviting them.");
       }
       const invitations = (await listRecordsWithRecovery("organization-invitation"))
         .map((entry) => entry.record)
@@ -292,6 +306,7 @@ export async function createProductInvitation(
         email,
         role,
         productId,
+        accessRoleId,
       );
       await persistRecord(
         invitation,
@@ -308,6 +323,115 @@ export async function createProductInvitation(
       return { invitation, token, productName: product.name };
     }),
   );
+}
+
+function productRoleForInvitation(product: ProductRecord, accessRoleId: string, productId: string) {
+  if (!/^role-[0-9a-f]{32}$/.test(accessRoleId)) {
+    throw new Error("Choose a valid product access role.");
+  }
+  const role = product.accessRoles?.find((item) => item.id === accessRoleId);
+  if (!role) throw new Error("Choose an access role configured for this product.");
+  if (role.deprecated) {
+    throw new Error("This product permission set has been retired and cannot be assigned.");
+  }
+  if (role.scopeKinds && !role.scopeKinds.includes("product")) {
+    throw new Error("Choose a permission set that supports product access.");
+  }
+  if (
+    productId === SYSTEM_CONCEPTS_PRODUCT_ID &&
+    !isSystemConceptsProductRole(product.accessRoles, accessRoleId, productId)
+  ) {
+    throw new Error("Choose a supported System Concepts product role.");
+  }
+  return { role, actions: validateActions(role.actions) };
+}
+
+export async function updateProductInvitationAccessRole(
+  actorId: SubjectId,
+  organizationId: string,
+  productId: string,
+  invitationId: string,
+  accessRoleId: string,
+): Promise<void> {
+  assertOpaqueId(invitationId);
+  await authMutationQueue.run(() =>
+    withOrganizationMutationLock(organizationId, async () => {
+      const actor = await requireProductRoleUnlocked(actorId, organizationId, productId, [
+        "owner",
+        "admin",
+      ]);
+      const [current, product] = await Promise.all([
+        loadRecord("organization-invitation", invitationId),
+        store().readProduct(organizationId, productId),
+      ]);
+      if (
+        !current ||
+        current.record.organizationId !== organizationId ||
+        current.record.productId !== productId ||
+        current.record.consumedAt ||
+        current.record.revokedAt ||
+        Date.parse(current.record.expiresAt) <= Date.now()
+      ) {
+        throw new Error("Invitation not found.");
+      }
+      if (!product) throw new Error("Product not found.");
+      const { role } = productRoleForInvitation(product, accessRoleId, productId);
+      if (current.record.accessRoleId === role.id) return;
+      await persistRecord(
+        { ...current.record, accessRoleId: role.id },
+        "product.invitation-access-role-updated",
+        { kind: "subject", subjectId: actor.subjectId },
+        { accessRoleName: role.name },
+      );
+    }),
+  );
+}
+
+function productGrantUpdates(
+  membership: OrganizationMembershipRecord,
+  scope: ResourceScope,
+  role: ProductAccessRole,
+  actions: string[],
+): { membership: OrganizationMembershipRecord; assigned: MembershipRecord } {
+  const now = new Date().toISOString();
+  const grants = membership.permissionGrants ?? [];
+  const matching = grants.filter(
+    (grant) =>
+      grant.scope.kind === "product" &&
+      grant.scope.organizationId === scope.organizationId &&
+      grant.scope.productId === scope.productId,
+  );
+  const selected = matching.find((grant) => grant.accessRole?.id === role.id) ?? matching[0];
+  const assigned: MembershipRecord = {
+    ...(selected ?? {
+      kind: "membership" as const,
+      schemaVersion: 1 as const,
+      membershipId: newMembershipId(),
+      subjectId: membership.subjectId,
+      scope,
+      grants: [],
+      status: "active" as const,
+      createdAt: now,
+      updatedAt: now,
+    }),
+    scope,
+    grants: [{ scope, actions }],
+    accessRole: accessRoleSnapshot(role),
+    status: "active",
+    updatedAt: now,
+  };
+  const nextGrants = grants
+    .filter((grant) => !matching.some((item) => item.membershipId === grant.membershipId))
+    .concat(
+      assigned,
+      matching
+        .filter((grant) => grant.membershipId !== assigned.membershipId)
+        .map((grant) => ({ ...grant, status: "disabled" as const, updatedAt: now })),
+    );
+  return {
+    membership: { ...membership, permissionGrants: nextGrants, updatedAt: now },
+    assigned,
+  };
 }
 
 export async function listOrganizationInvitations(
@@ -426,8 +550,9 @@ export async function acceptOrganizationInvitation(
           "This invitation is invalid or expired, or it was sent to another email address.",
         );
       }
+      let product: ProductRecord | null = null;
       if (current.record.productId) {
-        const product = await store().readProduct(
+        product = await store().readProduct(
           current.record.organizationId,
           current.record.productId,
         );
@@ -442,18 +567,73 @@ export async function acceptOrganizationInvitation(
         subjectId,
         current.record.productId,
       );
-      if (!existing || existing.status !== "active") {
+		if (current.record.productId) {
+			if (existing?.status === "disabled" && existing.role !== "member") {
+				throw new Error("A product owner must reactivate this administrator in Perminister before they can accept an invitation.");
+			}
+			const now = new Date().toISOString();
+			const appRole = current.record.accessRoleId
+				? productRoleForInvitation(product!, current.record.accessRoleId, current.record.productId)
+				: null;
+			const needsActivation = !existing || existing.status !== "active";
+			let membership: OrganizationMembershipRecord = existing
+				? {
+						...existing,
+						productId: current.record.productId,
+						...(needsActivation
+							? { role: current.record.role, status: "active" as const, updatedAt: now }
+							: {}),
+						permissionGrants: existing.permissionGrants ?? [],
+					}
+				: {
+						kind: "organization-membership",
+						schemaVersion: 1,
+						organizationMembershipId: newOrganizationMembershipId(),
+						organizationId: current.record.organizationId,
+						productId: current.record.productId,
+						subjectId,
+						role: current.record.role,
+						status: "active",
+						permissionGrants: [],
+						createdAt: now,
+						updatedAt: now,
+					};
+			let assignedGrant: MembershipRecord | null = null;
+			if (appRole) {
+				const scope = validateScope({
+					kind: "product",
+					organizationId: current.record.organizationId,
+					productId: current.record.productId,
+				});
+				const updated = productGrantUpdates(membership, scope, appRole.role, appRole.actions);
+				membership = updated.membership;
+				assignedGrant = updated.assigned;
+			}
+			if (needsActivation || assignedGrant) {
+				await persistRecord(
+					membership,
+					"product.invitation-accepted",
+					{ kind: "subject", subjectId },
+					appRole ? { accessRoleName: appRole.role.name } : {},
+				);
+			}
+			if (assignedGrant && appRole) {
+				await appendRecordActivityEvent(
+					assignedGrant,
+					"permission.granted",
+					{ kind: "subject", subjectId },
+					{
+						accessRoleName: appRole.role.name,
+						changes: [{ field: "actions", before: [], after: appRole.actions }],
+					},
+				);
+			}
+		} else if (!existing || existing.status !== "active") {
         const now = new Date().toISOString();
         const membership: OrganizationMembershipRecord = existing
           ? {
               ...existing,
-              ...(current.record.productId
-                ? {
-                    productId: current.record.productId,
-                    permissionGrants: existing.permissionGrants ?? [],
-                  }
-                : {}),
-              role: current.record.productId ? current.record.role : "admin",
+              role: "admin",
               status: "active",
               updatedAt: now,
             }
@@ -462,20 +642,15 @@ export async function acceptOrganizationInvitation(
               schemaVersion: 1,
               organizationMembershipId: newOrganizationMembershipId(),
               organizationId: current.record.organizationId,
-              ...(current.record.productId
-                ? { productId: current.record.productId, permissionGrants: [] }
-                : {}),
               subjectId,
-              role: current.record.productId ? current.record.role : "admin",
+              role: "admin",
               status: "active",
               createdAt: now,
               updatedAt: now,
             };
         await persistRecord(
           membership,
-          current.record.productId
-            ? "product.invitation-accepted"
-            : "organization.catalog-manager-invitation-accepted",
+          "organization.catalog-manager-invitation-accepted",
           {
             kind: "subject",
             subjectId,

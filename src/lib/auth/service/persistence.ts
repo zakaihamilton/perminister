@@ -235,12 +235,17 @@ export async function loadSubjectByUsernameUnlocked(
 export function mapMembershipsToSubjectContact<T extends { subjectId: string }>(memberships: T[]) {
   return mapWithConcurrency(memberships, async (membership) => {
     const subject = await loadSubjectUnlocked(membership.subjectId);
+    const productId = "productId" in membership ? String(membership.productId ?? "") : "";
     return {
       membership,
       email: subject?.primaryEmail ?? null,
       firstName: subject?.firstName ?? null,
       lastName: subject?.lastName ?? null,
       emailVerified: !!subject?.emailVerifiedAt,
+      username:
+        subject?.loginIdentifiers?.find((item) => item.productId === productId)?.value ?? null,
+      legacyAccountId:
+        subject?.legacySources?.find((source) => source.source === "systemconcepts")?.accountId ?? null,
     };
   });
 }
