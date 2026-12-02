@@ -82,22 +82,24 @@ export function AdminAccountDetailsForm({
             />
           </label>
           {!account.emailVerified && account.email ? (
-            <button
-              className="button button-secondary"
-              formAction="/actions/markAccountEmailVerifiedAction"
-              formNoValidate
-              type="submit"
-            >
-              Mark email verified
-            </button>
-            <button
-              className="button button-secondary"
-              formAction="/actions/resendAccountEmailVerificationAction"
-              formNoValidate
-              type="submit"
-            >
-              Resend verification email
-            </button>
+            <>
+              <button
+                className="button button-secondary"
+                formAction="/actions/markAccountEmailVerifiedAction"
+                formNoValidate
+                type="submit"
+              >
+                Mark email verified
+              </button>
+              <button
+                className="button button-secondary"
+                formAction="/actions/resendAccountEmailVerificationAction"
+                formNoValidate
+                type="submit"
+              >
+                Resend verification email
+              </button>
+            </>
           ) : null}
         </div>
         {!account.emailVerified && account.email ? (
