@@ -30,9 +30,25 @@
 
 :where(.appScope) :global(.admin-account-actions) {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
+}
+
+:where(.appScope) :global(.operations-accounts .admin-account-actions > .admin-account-administrator) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-transform: none;
+  white-space: nowrap;
 }
 
 :where(.appScope) :global(.admin-account-details-card .profile-details) {
