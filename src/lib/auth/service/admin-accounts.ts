@@ -165,6 +165,40 @@ export async function updateAccountDetailsForAdministrator(
   });
 }
 
+export async function markAccountEmailVerifiedForAdministrator(
+  actorId: SubjectId,
+  subjectIdInput: string,
+): Promise<SubjectId> {
+  assertOpaqueId(subjectIdInput);
+  return authMutationQueue.run(async () => {
+    const actor = await requireAdministrator(actorId);
+    const current = await loadSubjectUnlocked(subjectIdInput);
+    if (!current || current.deletedAt) throw new Error("Account not found.");
+    if (!current.primaryEmail) {
+      throw new Error("This account does not have an email address.");
+    }
+    if (current.emailVerifiedAt) return current.subjectId;
+
+    const now = new Date().toISOString();
+    const next: SubjectRecord = {
+      ...current,
+      emailVerifiedAt: now,
+      updatedAt: now,
+    };
+    await persistRecord(
+      next,
+      "identity.admin-email-verified",
+      { kind: "subject", subjectId: actor.subjectId },
+      {
+        changes: [
+          { field: "email verification", before: "Not verified", after: "Verified" },
+        ],
+      },
+    );
+    return current.subjectId;
+  });
+}
+
 export async function retireLegacyAccess(
   actorId: SubjectId,
 ): Promise<{ grants: number; keys: number }> {

@@ -27,6 +27,7 @@ export {
   previewLegacyAccessRetirement,
   retireLegacyAccess,
   updateAccountDetailsForAdministrator,
+  markAccountEmailVerifiedForAdministrator,
   updateAccountStatus,
 } from "./service/admin-accounts";
 export {

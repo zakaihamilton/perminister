@@ -4,6 +4,8 @@ export {
   deleteAccountAction,
   retireLegacyAccessAction,
   revokeSessionAction,
+  markAccountEmailVerifiedAction,
+  resendAccountEmailVerificationAction,
   updateAccountDetailsAction,
   updateAccountProfileAction,
   updateAccountStatusAction,

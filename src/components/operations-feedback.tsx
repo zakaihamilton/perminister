@@ -28,8 +28,50 @@ export function OperationsFeedback({ query }: { query: OperationsQuery }) {
       {query.notice === "account-updated" ? (
         <DashboardNotice message="Account status updated." kind="success" />
       ) : null}
+      {query.notice === "account-email-verified" ? (
+        <DashboardNotice
+          message="Email address marked verified by a platform administrator."
+          kind="success"
+        />
+      ) : null}
+      {query.error === "account-email-verification-failed" ? (
+        <DashboardNotice
+          message="That email address could not be marked verified. Check the account and try again."
+          kind="error"
+        />
+      ) : null}
       {query.notice === "account-details-updated" ? (
         <DashboardNotice message="Account details updated." kind="success" />
+      ) : null}
+      {query.notice === "account-email-verification-resent" ? (
+        <DashboardNotice
+          message="A verification email was sent to the account’s primary email address."
+          kind="success"
+        />
+      ) : null}
+      {query.error === "account-email-verification-mail-not-configured" ? (
+        <DashboardNotice
+          message="Email delivery is not configured, so no verification email was sent."
+          kind="error"
+        />
+      ) : null}
+      {query.error === "account-email-verification-issue-failed" ? (
+        <DashboardNotice
+          message="A verification link could not be created. Check the account and try again."
+          kind="error"
+        />
+      ) : null}
+      {query.error === "account-email-verification-unavailable" ? (
+        <DashboardNotice
+          message="A verification email can be sent only for an active account with an unverified email address."
+          kind="error"
+        />
+      ) : null}
+      {query.error === "account-email-verification-delivery-failed" ? (
+        <DashboardNotice
+          message="The verification email could not be sent. Check email delivery and try again."
+          kind="error"
+        />
       ) : null}
       {query.notice === "account-email-verification-sent" ? (
         <DashboardNotice

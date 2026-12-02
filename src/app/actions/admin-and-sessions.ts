@@ -7,6 +7,7 @@ import {
   deleteAccountForAdministrator,
   getCurrentSession,
   issueEmailAction,
+  markAccountEmailVerifiedForAdministrator,
   retireLegacyAccess,
   revokeSession,
   updateAccountDetailsForAdministrator,
@@ -18,6 +19,7 @@ import {
   isMailDeliveryConfigured,
   sendVerificationEmail,
 } from "@/lib/auth/mail";
+import { assertOpaqueId, type SubjectId } from "@/lib/auth/domain";
 import { operationsHref } from "@/lib/operations-navigation";
 import {
   dashboardReturnTo,
@@ -138,6 +140,92 @@ export async function updateAccountDetailsAction(formData: FormData): Promise<vo
   }
   redirect(
     operationsHref(`${accountsPath}?notice=account-details-updated`, operationsOrganizationId),
+  );
+}
+
+export async function markAccountEmailVerifiedAction(formData: FormData): Promise<void> {
+  const { current, organizationId: operationsOrganizationId } =
+    await requireOperationsAdministratorContext(formData, "/dashboard?notice=admin-required");
+  const subjectId = firstValue(formData, "subjectId");
+  try {
+    await markAccountEmailVerifiedForAdministrator(current.subject.subjectId, subjectId);
+  } catch {
+    redirect(
+      operationsHref(
+        "/dashboard/operations/accounts?error=account-email-verification-failed",
+        operationsOrganizationId,
+      ),
+    );
+  }
+  revalidatePath("/dashboard/operations/accounts");
+  revalidatePath(
+    `/dashboard/operations/accounts/${encodeURIComponent(subjectId)}/edit`,
+  );
+  redirect(
+    operationsHref(
+      "/dashboard/operations/accounts?notice=account-email-verified",
+      operationsOrganizationId,
+    ),
+  );
+}
+
+export async function resendAccountEmailVerificationAction(formData: FormData): Promise<void> {
+  const { organizationId: operationsOrganizationId } =
+    await requireOperationsAdministratorContext(formData, "/dashboard?notice=admin-required");
+  const subjectId = firstValue(formData, "subjectId");
+  const accountsPath = "/dashboard/operations/accounts";
+
+  if (!isMailDeliveryConfigured()) {
+    redirect(
+      operationsHref(
+        `${accountsPath}?error=account-email-verification-mail-not-configured`,
+        operationsOrganizationId,
+      ),
+    );
+  }
+
+  let verification: { email: string; token: string } | null = null;
+  try {
+    assertOpaqueId(subjectId);
+    verification = await issueEmailAction(subjectId as SubjectId, "verify-email");
+  } catch {
+    redirect(
+      operationsHref(
+        `${accountsPath}?error=account-email-verification-issue-failed`,
+        operationsOrganizationId,
+      ),
+    );
+  }
+  if (!verification) {
+    redirect(
+      operationsHref(
+        `${accountsPath}?error=account-email-verification-unavailable`,
+        operationsOrganizationId,
+      ),
+    );
+  }
+
+  try {
+    const origin = browserOriginFromHeaders(await headers());
+    await sendVerificationEmail(verification.email, verification.token, { origin });
+  } catch {
+    redirect(
+      operationsHref(
+        `${accountsPath}?error=account-email-verification-delivery-failed`,
+        operationsOrganizationId,
+      ),
+    );
+  }
+
+  revalidatePath(accountsPath);
+  revalidatePath(
+    `/dashboard/operations/accounts/${encodeURIComponent(subjectId)}/edit`,
+  );
+  redirect(
+    operationsHref(
+      `${accountsPath}?notice=account-email-verification-resent`,
+      operationsOrganizationId,
+    ),
   );
 }
 
