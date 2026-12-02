@@ -55,6 +55,12 @@ export function OperationsFeedback({ query }: { query: OperationsQuery }) {
           kind="error"
         />
       ) : null}
+      {query.error === "account-email-verification-issue-failed" ? (
+        <DashboardNotice
+          message="A verification link could not be created. Check the account and try again."
+          kind="error"
+        />
+      ) : null}
       {query.error === "account-email-verification-unavailable" ? (
         <DashboardNotice
           message="A verification email can be sent only for an active account with an unverified email address."
