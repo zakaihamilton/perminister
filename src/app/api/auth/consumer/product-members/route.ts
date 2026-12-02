@@ -2,7 +2,6 @@ import {
   consumerServiceError,
   requireConsumerJsonObjectRequest,
   requireConsumerRequestContext,
-  organizationIdFromRequest,
 } from "@/lib/auth/consumer-route";
 import { NO_STORE_HEADERS } from "@/lib/auth/http";
 import {
@@ -11,7 +10,10 @@ import {
   sendProductInvitationEmail,
 } from "@/lib/auth/mail";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
-import { productOrganizationIdFromBody } from "@/lib/auth/consumer-product-role-route";
+import {
+  productOrganizationIdFromBody,
+  productOrganizationIdFromRequest,
+} from "@/lib/auth/consumer-product-role-route";
 import {
   assignProductRoleToExistingAccount,
   createProductInvitation,
@@ -33,13 +35,10 @@ export const GET = withApiRoutePerformance(
   async function GET(request: Request) {
     const context = await requireConsumerRequestContext(request);
     if (context instanceof Response) return context;
-    if (context.client.productId !== SYSTEM_CONCEPTS_PRODUCT_ID) {
-      return Response.json(
-        { error: "Product not found." },
-        { status: 404, headers: NO_STORE_HEADERS },
-      );
-    }
-    const organizationId = organizationIdFromRequest(request);
+    const organizationId = productOrganizationIdFromRequest(
+      request,
+      context.client.productId,
+    );
     if (organizationId instanceof Response) return organizationId;
     try {
       const [members, invitations, product] = await Promise.all([
