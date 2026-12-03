@@ -408,6 +408,44 @@ export async function issueRecoveryAction(
   return issueEmailAction(subject.subjectId, "recover-password");
 }
 
+export async function completeRequiredPasswordChange(
+  emailInput: string,
+  currentPassword: string,
+  newPassword: string,
+  options: { minimumLength?: number } = {},
+): Promise<SubjectRecord> {
+  const email = canonicalEmail(emailInput);
+  return authMutationQueue.run(async () => {
+    const current = await loadSubjectByEmailUnlocked(email);
+    if (!current || current.status !== "active" || !current.passwordChangeRequired) {
+      throw new Error("Required password setup is not pending.");
+    }
+    if (!(await verifyPassword(currentPassword, current.passwordCredential))) {
+      throw new Error("Current password is incorrect.");
+    }
+    if (currentPassword === newPassword) {
+      throw new Error("Choose a different password from your current one.");
+    }
+    const passwordCredential = await createPasswordCredential(
+      newPassword,
+      options.minimumLength ?? 8,
+    );
+    const next: SubjectRecord = {
+      ...current,
+      passwordCredential,
+      passwordChangeRequired: false,
+      legacyProductPasswordCredentials: [],
+      authVersion: current.authVersion + 1,
+      updatedAt: new Date().toISOString(),
+    };
+    await persistRecord(next, "credential.required-password-changed", {
+      kind: "subject",
+      subjectId: current.subjectId,
+    });
+    return next;
+  });
+}
+
 export async function completeEmailAction(
   token: string,
   purpose: EmailActionRecord["purpose"],
@@ -451,6 +489,7 @@ export async function completeEmailAction(
       nextSubject = {
         ...subject,
         passwordCredential: passwordCredential!,
+        passwordChangeRequired: false,
         legacyProductPasswordCredentials: [],
         emailVerifiedAt:
           options.markEmailVerified === false

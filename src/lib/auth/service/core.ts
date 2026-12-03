@@ -66,6 +66,7 @@ export async function createAdminProvisionedSubject(
   email: string | null,
   password: string,
   actorId: SubjectId,
+  options: { firstName?: string; lastName?: string; requirePasswordChange?: boolean } = {},
 ): Promise<SubjectRecord> {
   const now = new Date().toISOString();
   const subject: SubjectRecord = {
@@ -73,6 +74,9 @@ export async function createAdminProvisionedSubject(
     schemaVersion: 1,
     subjectId: newSubjectId(),
     status: "active",
+    ...(options.firstName ? { firstName: options.firstName } : {}),
+    ...(options.lastName ? { lastName: options.lastName } : {}),
+    ...(options.requirePasswordChange ? { passwordChangeRequired: true } : {}),
     primaryEmail: email,
     emailVerifiedAt: null,
     emailVerificationExempt: true,

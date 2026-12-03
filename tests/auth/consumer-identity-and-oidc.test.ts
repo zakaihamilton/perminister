@@ -131,6 +131,103 @@ describe("consumer identity migration and management", () => {
     ).resolves.toMatchObject({ subject: { subjectId: projectAppId } });
   });
 
+  it("requires Sentry8 password setup, invalidates pending sessions, and clears on recovery", async () => {
+    const temporaryPassword = "Temporary password 123!";
+    const newPassword = "Chosen password 456!";
+    const registered = await service.registerAccount(
+      "setup@example.com",
+      temporaryPassword,
+    );
+    const ready = {
+      ...registered,
+      emailVerificationExempt: true,
+    };
+    store.seed(ready as AuthRecord);
+    seedConsumerProductMembership(store, registered.subjectId, "sentry8");
+
+    const oldSession = await service.createConsumerSession(
+      registered.subjectId,
+      "sentry8-client",
+      "sentry8",
+    );
+    const pending = { ...ready, passwordChangeRequired: true };
+    store.seed(pending as AuthRecord);
+
+    await expect(
+      service.getConsumerSessionFromToken(oldSession.token, "sentry8-client"),
+    ).resolves.toBeNull();
+    await expect(
+      service.createConsumerSession(
+        registered.subjectId,
+        "sentry8-client",
+        "sentry8",
+      ),
+    ).rejects.toThrow("Required password setup is not complete.");
+    await expect(
+      service.completeRequiredPasswordChange(
+        "setup@example.com",
+        "wrong temporary password",
+        newPassword,
+      ),
+    ).rejects.toThrow("Current password is incorrect.");
+    expect(
+      store.records.get(store.key("subject", registered.subjectId))?.record,
+    ).toMatchObject({ passwordChangeRequired: true });
+
+    const changed = await service.completeRequiredPasswordChange(
+      "setup@example.com",
+      temporaryPassword,
+      newPassword,
+    );
+    expect(changed).toMatchObject({
+      passwordChangeRequired: false,
+      authVersion: registered.authVersion + 1,
+    });
+    await expect(
+      service.getConsumerSessionFromToken(oldSession.token, "sentry8-client"),
+    ).resolves.toBeNull();
+    await expect(
+      service.authenticate("setup@example.com", newPassword, "sentry8"),
+    ).resolves.toMatchObject({ passwordChangeRequired: false });
+    await expect(
+      service.completeRequiredPasswordChange(
+        "setup@example.com",
+        temporaryPassword,
+        "Another password 789!",
+      ),
+    ).rejects.toThrow("Required password setup is not pending.");
+
+    const recoveryAccount = await service.registerAccount(
+      "recovery-setup@example.com",
+      temporaryPassword,
+    );
+    store.seed({
+      ...recoveryAccount,
+      emailVerificationExempt: true,
+      passwordChangeRequired: true,
+    } as AuthRecord);
+    const recovery = await service.issueRecoveryAction(
+      "recovery-setup@example.com",
+    );
+    expect(recovery).not.toBeNull();
+    await service.completeEmailAction(
+      recovery!.token,
+      "recover-password",
+      newPassword,
+      { minimumLength: 8, markEmailVerified: false },
+    );
+    expect(
+      store.records.get(store.key("subject", recoveryAccount.subjectId))?.record,
+    ).toMatchObject({ passwordChangeRequired: false });
+    await expect(
+      service.authenticate(
+        "recovery-setup@example.com",
+        newPassword,
+        "sentry8",
+      ),
+    ).resolves.toMatchObject({ passwordChangeRequired: false });
+  });
+
   it("supports verified identities from a customer-configured OIDC provider", async () => {
     const input = {
       provider: "oidc-0123456789ab",
@@ -491,6 +588,28 @@ describe("consumer identity migration and management", () => {
       role: "viewer",
     });
     const targetId = viewerProvisioned.member.subjectId;
+    const pendingProvisioned = await service.createConsumerMember(
+      actorId as never,
+      "workspaceapp",
+      {
+        organizationId: ORGANIZATION_ID,
+        productId: "workspaceapp",
+        scopeKind: "workspace",
+        resourceId: workspaceId,
+        email: "pending@example.com",
+        password: "Initial pending password 123!",
+        firstName: "Pending",
+        lastName: "Member",
+        requirePasswordChange: true,
+        role: "viewer",
+      },
+    );
+    expect(pendingProvisioned.created).toBe(true);
+    expect(pendingProvisioned.member).toMatchObject({
+      firstName: "Pending",
+      lastName: "Member",
+      setupPending: true,
+    });
 
     const viewerSession = await service.createConsumerSession(
       targetId as never,
@@ -532,10 +651,12 @@ describe("consumer identity migration and management", () => {
       resourceId: workspaceId,
       email: "viewer@example.com",
       password: "Ignored because the account already exists 7!",
+      requirePasswordChange: true,
       role: "viewer",
     });
     expect(attached.created).toBe(false);
     expect(attached.member.subjectId).toBe(targetId);
+    expect(attached.member.setupPending).toBe(false);
     expect(store.records.get(store.key("subject", targetId!))?.record).toEqual(targetBefore);
 
     const members = await service.listConsumerMembers(actorId as never, "workspaceapp", {
@@ -544,7 +665,15 @@ describe("consumer identity migration and management", () => {
       scopeKind: "workspace",
       resourceId: workspaceId,
     });
-    expect(members).toHaveLength(2);
+    expect(members).toHaveLength(3);
+    expect(members).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          email: "pending@example.com",
+          setupPending: true,
+        }),
+      ]),
+    );
     await expect(
       service.listConsumerMembers(actorId as never, "workspaceapp", {
         organizationId: ORGANIZATION_ID,

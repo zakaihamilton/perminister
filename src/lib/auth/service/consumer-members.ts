@@ -62,6 +62,7 @@ export interface ConsumerScopedMemberView {
   emailVerified: boolean;
   active: boolean;
   role: string;
+  setupPending: boolean;
 }
 
 export interface ConsumerAccountView {
@@ -275,6 +276,7 @@ function consumerScopedMemberView(
       membership.status === "active" &&
       grant.status === "active",
     role: grant.accessRole?.name ?? roleFallback,
+    setupPending: subject.passwordChangeRequired === true,
   };
 }
 
@@ -719,6 +721,9 @@ export async function createConsumerMember(
     email?: string;
     username?: string;
     password?: string;
+    firstName?: string;
+    lastName?: string;
+    requirePasswordChange?: boolean;
     role: string;
   },
 ): Promise<{ member: ConsumerScopedMemberView; created: boolean }> {
@@ -730,6 +735,8 @@ export async function createConsumerMember(
   const username = input.username === undefined ? null : normalizeProductUsername(input.username);
   if (!email && !username) throw new Error("Provide an email address or username.");
   if (input.password !== undefined) validatePassword(input.password);
+  const firstName = input.firstName === undefined ? undefined : normalizedPersonName(input.firstName, "First");
+  const lastName = input.lastName === undefined ? undefined : normalizedPersonName(input.lastName, "Last");
   return authMutationQueue.run(() =>
     withOrganizationMutationLock(scope.organizationId, async () => {
       const actorMembership = await requireConsumerScopeManagerUnlocked(
@@ -756,6 +763,11 @@ export async function createConsumerMember(
           email,
           input.password,
           actorMembership.subjectId,
+          {
+            ...(firstName ? { firstName } : {}),
+            ...(lastName ? { lastName } : {}),
+            ...(input.requirePasswordChange ? { requirePasswordChange: true } : {}),
+          },
         );
       }
       if (

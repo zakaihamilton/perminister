@@ -443,6 +443,24 @@ export function buildOpenApiSpec(): OpenApiDocument {
           },
         },
       },
+      "/api/auth/consumer/password/setup": {
+        post: {
+          operationId: "completeRequiredConsumerPasswordSetup",
+          summary: "Complete required password setup before consumer sign-in",
+          tags: ["Consumer Auth"],
+          security: CONSUMER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: {
+            "200": jsonResponse("Password setup completed with a fresh session", "#/components/schemas/GenericJsonObject"),
+            "400": ERROR_RESPONSE,
+            "403": ERROR_RESPONSE,
+            "404": ERROR_RESPONSE,
+            "409": ERROR_RESPONSE,
+            "429": ERROR_RESPONSE,
+          },
+        },
+      },
       "/api/auth/consumer/password-recovery": {
         post: {
           operationId: "consumerPasswordRecovery",
