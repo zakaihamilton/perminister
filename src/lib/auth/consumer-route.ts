@@ -152,10 +152,15 @@ export function requireConsumerJsonObjectRequest(
   return requireJsonObjectBody(requireConsumerJsonRequest(request, maxBytes), invalidBodyMessage);
 }
 
-export function consumerStatusPasswordFields(body: Record<string, unknown>) {
+export function consumerStatusPasswordFields(body: Record<string, unknown>): {
+  status?: "active" | "disabled";
+  password?: string;
+} {
+  const status = body.status;
+  const password = body.password;
   return {
-    ...(body.status === "active" || body.status === "disabled" ? { status: body.status } : {}),
-    ...(typeof body.password === "string" ? { password: body.password } : {}),
+    ...(status === "active" || status === "disabled" ? { status } : {}),
+    ...(typeof password === "string" ? { password } : {}),
   };
 }
 

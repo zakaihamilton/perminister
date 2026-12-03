@@ -259,6 +259,7 @@ function consumerScopedMemberView(
   subject: SubjectRecord,
   membership: OrganizationMembershipRecord,
   grant: MembershipRecord,
+  productId: string,
   roleFallback = "",
 ): ConsumerScopedMemberView {
   return {
@@ -266,11 +267,11 @@ function consumerScopedMemberView(
     email: subject.primaryEmail,
     firstName: subject.firstName ?? null,
     lastName: subject.lastName ?? null,
-    username: usernameForProduct(subject, membership.productId),
+    username: usernameForProduct(subject, productId),
     emailVerified: !!subject.emailVerifiedAt,
     active:
       subject.status === "active" &&
-      consumerProductState(subject, membership.productId).status === "active" &&
+      consumerProductState(subject, productId).status === "active" &&
       membership.status === "active" &&
       grant.status === "active",
     role: grant.accessRole?.name ?? roleFallback,
@@ -297,7 +298,7 @@ export async function listConsumerMembers(
       if (!grant) return null;
       const subject = await loadSubjectUnlocked(membership.subjectId);
       if (!subject) return null;
-      return consumerScopedMemberView(subject, membership, grant);
+      return consumerScopedMemberView(subject, membership, grant, scope.productId);
     });
     return members
       .filter((member): member is ConsumerScopedMemberView => member !== null)
@@ -786,7 +787,7 @@ export async function createConsumerMember(
       );
       return {
         created,
-        member: consumerScopedMemberView(subject, productMembership, grant, input.role),
+        member: consumerScopedMemberView(subject, productMembership, grant, scope.productId, input.role),
       };
     }),
   );
