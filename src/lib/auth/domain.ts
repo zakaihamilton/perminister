@@ -161,6 +161,8 @@ export interface OrganizationInvitationRecord {
   organizationId: OrganizationId;
   /** Product-scoped invitations are the only invitations created by the current service. */
   productId?: ProductId;
+  /** Product catalog role to apply when the invitee accepts. */
+  accessRoleId?: string;
   email: string;
   role: Exclude<OrganizationRole, "owner">;
   verifierDigestHex: string;

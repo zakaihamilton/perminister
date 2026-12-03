@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHmac } from "node:crypto";
 import type { S3Client } from "@aws-sdk/client-s3";
+import { emailIdentityKey } from "../email-identity";
 import { mapWithConcurrency } from "../concurrency";
 import type {
   ApiKeyRecord,
@@ -46,6 +47,25 @@ import {
 import { createPostgresJsonObjectClientFromEnv } from "./postgres-client";
 
 export type { VersionedRecord };
+
+function subjectEmailIndexKey(email: string, secret: string): string {
+  const digest = createHmac("sha256", secret).update(emailIdentityKey(email)).digest("hex");
+  return `${INDEX_ROOT}/by-email/${digest}.json`;
+}
+
+function legacySubjectEmailIndexKey(email: string, secret: string): string | null {
+  const normalized = email.trim().toLowerCase();
+  if (normalized === emailIdentityKey(normalized)) return null;
+  const digest = createHmac("sha256", secret).update(normalized).digest("hex");
+  return `${INDEX_ROOT}/by-email/${digest}.json`;
+}
+
+function subjectEmailLookupIndexKeys(email: string, secret: string): string[] {
+  const keys = [subjectEmailIndexKey(email, secret)];
+  const legacyKey = legacySubjectEmailIndexKey(email, secret);
+  if (legacyKey) keys.push(legacyKey);
+  return keys;
+}
 
 export interface SpacesAuthStoreOptions {
   client?: S3Client;
@@ -409,11 +429,11 @@ export class SpacesAuthStore {
   }
 
   async findSubjectIdByEmail(email: string): Promise<SubjectId | null> {
-    const normalized = email.trim().toLowerCase();
-    const digest = createHmac("sha256", this.identityIndexSecret).update(normalized).digest("hex");
-    const value = await this.s3.readJson<{ subjectId?: unknown }>(
-      `${INDEX_ROOT}/by-email/${digest}.json`,
-    );
+    const [identityKey, legacyKey] = subjectEmailLookupIndexKeys(email, this.identityIndexSecret);
+    let value = await this.s3.readJson<{ subjectId?: unknown }>(identityKey);
+    if (!value && legacyKey) {
+      value = await this.s3.readJson<{ subjectId?: unknown }>(legacyKey);
+    }
     if (typeof value?.subjectId !== "string") return null;
     assertOpaqueId(value.subjectId);
     return value.subjectId as SubjectId;
@@ -448,6 +468,23 @@ export class SpacesAuthStore {
     return value.subjectId as SubjectId;
   }
 
+  async removeProductUsernameLookupIndex(
+    productId: string,
+    username: string,
+    subjectId: SubjectId,
+  ): Promise<void> {
+    this.s3.assertWritable();
+    const product = safeSegment(productId);
+    const normalized = username.trim().toLowerCase();
+    if (!normalized || normalized.length > 254) return;
+    const digest = createHmac("sha256", this.identityIndexSecret)
+      .update(`${product}\0${normalized}`)
+      .digest("hex");
+    const key = `${INDEX_ROOT}/by-product-username/${product}/${digest}.json`;
+    const existing = await this.s3.readJson<{ subjectId?: unknown }>(key);
+    if (existing?.subjectId === subjectId) await this.s3.deleteObjectAtKey(key);
+  }
+
   async writeRecord(inputRecord: AuthRecord): Promise<void> {
     const record = lowercaseScopeIdentifiersInRecord(inputRecord) as AuthRecord;
     if (record.schemaVersion !== 1) throw new Error("Unsupported auth record schema version");
@@ -463,14 +500,11 @@ export class SpacesAuthStore {
     const key = recordKey(record);
     await this.s3.writeJson(identityIndexKey(record.kind, authRecordId(record)), { key });
 
-    if (record.kind === "subject" && record.primaryEmail) {
-      const normalized = record.primaryEmail.trim().toLowerCase();
-      const digest = createHmac("sha256", this.identityIndexSecret)
-        .update(normalized)
-        .digest("hex");
-      await this.s3.writeJson(`${INDEX_ROOT}/by-email/${digest}.json`, {
-        subjectId: record.subjectId,
-      });
+    if (record.kind === "subject" && record.primaryEmail && !record.deletedAt) {
+      await this.s3.writeJson(
+        subjectEmailIndexKey(record.primaryEmail, this.identityIndexSecret),
+        { subjectId: record.subjectId },
+      );
     }
     if (record.kind === "subject") {
       for (const identity of record.externalIdentities ?? []) {
@@ -639,13 +673,11 @@ export class SpacesAuthStore {
 
   private async deleteSubjectLookupIndexes(subject: SubjectRecord): Promise<void> {
     this.s3.assertWritable();
-    const keys = new Set<string>();
-    if (subject.primaryEmail) {
-      const digest = createHmac("sha256", this.identityIndexSecret)
-        .update(subject.primaryEmail.trim().toLowerCase())
-        .digest("hex");
-      keys.add(`${INDEX_ROOT}/by-email/${digest}.json`);
-    }
+    const keys = new Set<string>(
+      subject.primaryEmail
+        ? subjectEmailLookupIndexKeys(subject.primaryEmail, this.identityIndexSecret)
+        : [],
+    );
     for (const identifier of subject.loginIdentifiers ?? []) {
       const product = safeSegment(identifier.productId);
       const normalized = identifier.normalizedValue.trim().toLowerCase();
@@ -662,6 +694,23 @@ export class SpacesAuthStore {
     }
     await Promise.all(
       [...keys].map(async (key) => {
+        const pointer = await this.s3.readJson<{ subjectId?: unknown }>(key);
+        if (pointer?.subjectId === subject.subjectId) {
+          await this.s3.deleteObjectAtKey(key);
+        }
+      }),
+    );
+  }
+
+  async deleteSubjectEmailLookupIndexes(subject: SubjectRecord): Promise<void> {
+    this.s3.assertWritable();
+    if (!subject.primaryEmail) return;
+    const indexKeys = subjectEmailLookupIndexKeys(
+      subject.primaryEmail,
+      this.identityIndexSecret,
+    );
+    await Promise.all(
+      indexKeys.map(async (key) => {
         const pointer = await this.s3.readJson<{ subjectId?: unknown }>(key);
         if (pointer?.subjectId === subject.subjectId) {
           await this.s3.deleteObjectAtKey(key);

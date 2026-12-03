@@ -23,6 +23,7 @@ export {
   getAccountForAdministrator,
   listAccountsForAdministrator,
   loadDashboardData,
+  markAccountEmailVerifiedForAdministrator,
   type PublicAccount,
   previewLegacyAccessRetirement,
   retireLegacyAccess,
@@ -119,6 +120,7 @@ export {
   prepareOrganizationInvitationResend,
   revokeOrganizationInvitation,
   revokeProductInvitation,
+  updateProductInvitationAccessRole,
 } from "./service/invitations";
 export {
   type ConsumerOrganizationAccess,
@@ -168,8 +170,11 @@ export {
 
 export {
   addExistingProductMemberByEmail,
+  assignProductRoleToExistingAccount,
   listProductMembers,
   removeProductMember,
+  repairSystemConceptsProductAccess,
+  setProductMemberAccessRole,
   updateProductMemberRole,
 } from "./service/product-members";
 export {

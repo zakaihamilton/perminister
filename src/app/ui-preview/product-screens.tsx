@@ -1,8 +1,9 @@
+import Link from "next/link";
 import { ActivityFeed } from "@/components/activity-feed";
 import { ConsumerClientCreationManager } from "@/components/consumer-client-creation-manager";
 import { ConsumerClientManager } from "@/components/consumer-client-manager";
 import { ConsumerClientSettingsForm } from "@/components/consumer-client-settings-form";
-import { DashboardHeading } from "@/components/dashboard-shell";
+import { DashboardHeading, DashboardNotice } from "@/components/dashboard-shell";
 import { PendingInvitations } from "@/components/pending-invitations";
 import {
   CreateProductAccessRoleForm,
@@ -19,6 +20,7 @@ import {
   ProductApiKeyRecords,
 } from "@/components/product-api-key-sections";
 import { ProductDetailsCard } from "@/components/product-details-card";
+import { ProductMemberDetailsSection } from "@/components/product-member-details";
 import { ProductNavigation } from "@/components/product-navigation";
 import {
   AddExistingProductMemberSection,
@@ -27,6 +29,7 @@ import {
 } from "@/components/product-people-sections";
 import { ProductSetupForm } from "@/components/product-setup-form";
 import type { InvitationId } from "@/lib/auth/domain";
+import type { ProductMemberView } from "@/lib/auth/service";
 import {
   accessRoles,
   client,
@@ -52,10 +55,29 @@ export function ProductPreviewScreens({ context }: { context: PreviewContext }) 
     previewAccessRoles,
     invitationExpiry,
   } = context;
+  const previewProductMembers: ProductMemberView[] = previewMembers.map((member) => ({
+    ...member,
+    membership: {
+      ...member.membership,
+      productId: "field-notes" as ProductMemberView["membership"]["productId"],
+      permissionGrants:
+        member.membership.subjectId === previewMembers[0]?.membership.subjectId
+          ? previewGrants
+          : [],
+    },
+  }));
+  const previewProductMember = previewProductMembers[0];
+  const previewProductMemberName = previewProductMember
+    ? [previewProductMember.firstName, previewProductMember.lastName].filter(Boolean).join(" ") ||
+      previewProductMember.email ||
+      "Product member"
+    : "Product member";
+  const previewPeoplePath = `/dashboard/${organizationId}/products/field-notes/people`;
 
   return (
     <>
-      {(screen?.startsWith("product-") || screen === "access-denied") && (
+      {((screen?.startsWith("product-") && screen !== "product-member") ||
+        screen === "access-denied") && (
         <ProductNavigation
           isSharedInstallation={false}
           organizationId={organizationId}
@@ -194,8 +216,9 @@ export function ProductPreviewScreens({ context }: { context: PreviewContext }) 
             isProductOwner={isOwner}
           />
           <ProductPeopleSection
+            accessRoles={empty ? [] : previewAccessRoles}
             isOwner={isOwner}
-            members={empty ? [] : previewMembers}
+            members={empty ? [] : previewProductMembers}
             organizationId={organizationId}
             productId="field-notes"
           />
@@ -215,6 +238,48 @@ export function ProductPreviewScreens({ context }: { context: PreviewContext }) 
             organizationId={organizationId}
             productId="field-notes"
           />
+        </>
+      )}
+      {screen === "product-member" && (
+        <>
+          {!canManage ? (
+            <DashboardNotice
+              kind="error"
+              message="Product owner or admin access is required to view member details."
+            />
+          ) : !empty && previewProductMember ? (
+            <>
+              <DashboardHeading
+                description={`Product member details for ${previewProductMemberName}.`}
+                action={
+                  <Link className="button button-secondary" href={previewPeoplePath}>
+                    Back to members
+                  </Link>
+                }
+              />
+              <ProductNavigation
+                isSharedInstallation={false}
+                organizationId={organizationId}
+                productId="field-notes"
+                productName={previewProducts[0].name}
+                role={previewRole}
+                pathnameOverride={previewPathname}
+              />
+            <ProductMemberDetailsSection
+              accessRoles={previewAccessRoles}
+              member={previewProductMember}
+              organizationId={organizationId}
+              productId="field-notes"
+            />
+            </>
+          ) : (
+            <section className="dashboard-empty-card">
+              <div>
+                <h2>No product member selected</h2>
+                <p>Choose an active member from the product members page.</p>
+              </div>
+            </section>
+          )}
         </>
       )}
       {screen === "product-access" && (

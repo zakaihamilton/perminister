@@ -13,6 +13,7 @@ import {
   type SubjectRecord,
 } from "../domain";
 import { processLocalLoginThrottle } from "../login-throttle";
+import { sameEmailIdentity } from "../email-identity";
 import { authMutationQueue } from "../mutation-queue";
 import { withRequestPerformanceSpan } from "../performance";
 import { rehashAfterLogin } from "./core";
@@ -64,7 +65,7 @@ export async function registerAccount(
     : null;
   if (
     consumerLoginIdentifier &&
-    consumerLoginIdentifier.productId.trim().toLowerCase() !== "system-concepts"
+    consumerLoginIdentifier.productId.trim().toLowerCase() !== "systemconcepts"
   ) {
     throw new Error("Product-specific self-registration is not enabled for this application.");
   }
@@ -170,7 +171,10 @@ export async function signInWithExternalIdentity(input: {
       if (existingSubject.status !== "active" || existingSubject.deletedAt) {
         throw new Error("This Perminister account cannot sign in.");
       }
-      if (!existingSubject.primaryEmail || canonicalEmail(existingSubject.primaryEmail) !== email) {
+      if (
+        !existingSubject.primaryEmail ||
+        !sameEmailIdentity(existingSubject.primaryEmail, email)
+      ) {
         throw new FederatedAccountLinkRequiredError();
       }
       if (existingSubject.externalIdentities?.some(({ provider }) => provider === input.provider)) {

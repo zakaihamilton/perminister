@@ -19,6 +19,7 @@ import {
   inviteOrganizationMemberAction,
   inviteProductMemberAction,
   lookupProductWebsiteAction,
+  markAccountEmailVerifiedAction,
   movePrivateProductAction,
   type ProductAccessRoleActionState,
   type ProductLookupState,
@@ -26,6 +27,7 @@ import {
   removeOrganizationMemberAction,
   removeProductAccessRoleAction,
   removeProductMemberAction,
+  repairSystemConceptsProductAccessAction,
   requestPasswordRecoveryAction,
   requestVerificationAction,
   resendOrganizationInvitationAction,
@@ -50,6 +52,7 @@ import {
   updateOrganizationNameAction,
   updateOrganizationProductAction,
   updateProductAccessRoleAction,
+  updateProductMemberAccessRoleAction,
   updateProductMemberRoleAction,
   verifyEmailAction,
 } from "@/app/actions";
@@ -101,6 +104,7 @@ const actions: Record<string, StableAction> = {
   removeOrganizationMemberAction,
   removeProductAccessRoleAction,
   removeProductMemberAction,
+  repairSystemConceptsProductAccessAction,
   requestPasswordRecoveryAction,
   requestVerificationAction,
   restoreOrganizationProductAction,
@@ -118,6 +122,7 @@ const actions: Record<string, StableAction> = {
     formData.has("sourceOrganizationId")
       ? transferOwnedPublicProductAction(formData)
       : transferPublicProductAction(formData),
+  markAccountEmailVerifiedAction,
   updateAccountDetailsAction,
   updateAccountProfileAction,
   updateAccountStatusAction,
@@ -126,6 +131,7 @@ const actions: Record<string, StableAction> = {
   updateOrganizationNameAction,
   updateOrganizationProductAction,
   updateProductAccessRoleAction,
+  updateProductMemberAccessRoleAction,
   updateProductMemberRoleAction,
   verifyEmailAction,
 };

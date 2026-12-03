@@ -24,7 +24,7 @@ export default async function RegisterPage({ searchParams }: AuthPageProps) {
   const { params, next, client, authorization } = await authPageContext(searchParams);
   const systemConceptsRegistration = Boolean(
     authorization &&
-      client?.productId.trim().toLowerCase() === "system-concepts" &&
+      client?.productId.trim().toLowerCase() === "systemconcepts" &&
       client.selfRegistrationEnabled,
   );
   const current = await getCurrentSession();

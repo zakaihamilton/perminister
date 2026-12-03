@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import type { ProductAccessRole } from "../access-roles";
+import { emailIdentityKey } from "../email-identity";
 import {
   type AuthEvent,
   assertOpaqueId,
@@ -58,7 +59,7 @@ export function isEmailVerifiedOrExemptForProduct(
   productId: string,
 ): boolean {
   const importedSystemConceptsAccount =
-    ["system-concepts", "systemconcepts"].includes(productId.trim().toLowerCase()) &&
+    productId.trim().toLowerCase() === "systemconcepts" &&
     subject.legacySources?.some((source) => source.source === "systemconcepts") === true;
   return (
     isEmailVerifiedOrExempt(subject) ||
@@ -127,7 +128,7 @@ export function normalizedPersonName(
 
 export function normalizeProductUsername(value: string, productId?: string): string {
   const username = value.trim().toLowerCase();
-  const isSystemConceptsId = productId?.trim().toLowerCase() === "system-concepts";
+  const isSystemConceptsId = productId?.trim().toLowerCase() === "systemconcepts";
   const validUsername = isSystemConceptsId
     ? /^[a-z0-9_-]{1,254}$/.test(username)
     : /^[a-z0-9][a-z0-9_-]{0,79}$/.test(username);
@@ -152,7 +153,7 @@ export function configuredAdministrators(): Set<string> {
   return new Set(
     (process.env.PERMINISTER_ADMIN_EMAILS ?? "")
       .split(",")
-      .map((email) => email.trim().toLowerCase())
+      .map((email) => emailIdentityKey(email))
       .filter(Boolean),
   );
 }
@@ -165,7 +166,7 @@ export function isAdministrator(subject: SubjectRecord): boolean {
   return (
     !!subject.primaryEmail &&
     !!subject.emailVerifiedAt &&
-    configuredAdministrators().has(subject.primaryEmail.toLowerCase())
+    configuredAdministrators().has(emailIdentityKey(subject.primaryEmail))
   );
 }
 

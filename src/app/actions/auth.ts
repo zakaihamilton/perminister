@@ -39,7 +39,7 @@ export async function registerAction(formData: FormData): Promise<void> {
     : "";
   const nextQuery = next ? `&next=${encodeURIComponent(next)}` : "";
   let consumerLoginIdentifier: { productId: string; username: string } | undefined;
-  if (authorization && client?.productId.trim().toLowerCase() === "system-concepts") {
+  if (authorization && client?.productId.trim().toLowerCase() === "systemconcepts") {
     if (!client.selfRegistrationEnabled) {
       redirect(`/register?error=registration-unavailable${invitationQuery}${nextQuery}`);
     }

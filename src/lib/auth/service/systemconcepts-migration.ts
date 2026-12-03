@@ -1,6 +1,7 @@
 import "server-only";
 
 import { newSubjectId, type SubjectRecord } from "../domain";
+import { emailIdentityKey, sameEmailIdentity } from "../email-identity";
 import { authMutationQueue } from "../mutation-queue";
 import {
   loadSubjectByEmailUnlocked,
@@ -31,7 +32,8 @@ export interface SystemConceptsImportSummary {
   conflicts: SystemConceptsImportConflict[];
 }
 
-const PRODUCT_ID = "system-concepts";
+const PRODUCT_ID = "systemconcepts";
+const LEGACY_PRODUCT_ID = "system-concepts";
 const SOURCE_ID = "systemconcepts";
 const BCRYPT_HASH_PATTERN = /^\$2[aby]\$(?:0[4-9]|1[0-6])\$[./A-Za-z0-9]{53}$/;
 
@@ -95,11 +97,12 @@ export async function importSystemConceptsLegacyIdentities(
           continue;
         }
       }
-      if (email && seenEmails.has(email)) {
-        conflict(`email is also assigned to ${seenEmails.get(email)}`);
+      const emailKey = email ? emailIdentityKey(email) : "";
+      if (emailKey && seenEmails.has(emailKey)) {
+        conflict(`email is also assigned to ${seenEmails.get(emailKey)}`);
         continue;
       }
-      if (email) seenEmails.set(email, sourceId);
+      if (emailKey) seenEmails.set(emailKey, sourceId);
 
       let username: string;
       try {
@@ -108,10 +111,20 @@ export async function importSystemConceptsLegacyIdentities(
         conflict("invalid System Concepts ID");
         continue;
       }
-      const [emailSubject, usernameSubject] = await Promise.all([
+      const [emailSubject, canonicalUsernameSubject, legacyUsernameSubject] = await Promise.all([
         email ? loadSubjectByEmailUnlocked(email) : Promise.resolve(null),
         loadSubjectByUsernameUnlocked(PRODUCT_ID, username),
+        loadSubjectByUsernameUnlocked(LEGACY_PRODUCT_ID, username),
       ]);
+      if (
+        canonicalUsernameSubject &&
+        legacyUsernameSubject &&
+        canonicalUsernameSubject.subjectId !== legacyUsernameSubject.subjectId
+      ) {
+        conflict("System Concepts ID already belongs to different canonical and legacy Perminister accounts");
+        continue;
+      }
+      const usernameSubject = canonicalUsernameSubject ?? legacyUsernameSubject;
       if (emailSubject && usernameSubject && emailSubject.subjectId !== usernameSubject.subjectId) {
         conflict("email and System Concepts ID already belong to different Perminister accounts");
         continue;
@@ -124,7 +137,12 @@ export async function importSystemConceptsLegacyIdentities(
           conflict("Perminister account is already linked to a different System Concepts ID");
           continue;
         }
-        if (usernameSubject && email && subject.primaryEmail && subject.primaryEmail !== email) {
+        if (
+          usernameSubject &&
+          email &&
+          subject.primaryEmail &&
+          !sameEmailIdentity(subject.primaryEmail, email)
+        ) {
           conflict("System Concepts ID is already linked to a Perminister account with a different email");
           continue;
         }
@@ -138,13 +156,16 @@ export async function importSystemConceptsLegacyIdentities(
         const existingIdentifier = subject.loginIdentifiers?.find(
           (identifier) =>
             identifier.kind === "username" &&
-            identifier.productId === PRODUCT_ID &&
+            (identifier.productId === PRODUCT_ID || identifier.productId === LEGACY_PRODUCT_ID) &&
             identifier.normalizedValue === username,
         );
         if (
           subject.loginIdentifiers?.some(
-            (identifier) => identifier.kind === "username" && identifier.productId === PRODUCT_ID,
-          ) && !existingIdentifier
+            (identifier) =>
+              identifier.kind === "username" &&
+              (identifier.productId === PRODUCT_ID || identifier.productId === LEGACY_PRODUCT_ID) &&
+              identifier.normalizedValue !== username,
+          )
         ) {
           conflict("Perminister account already has a different System Concepts ID");
           continue;
@@ -167,7 +188,19 @@ export async function importSystemConceptsLegacyIdentities(
           firstName: subject.firstName ?? importedName(identity.firstName),
           lastName: subject.lastName ?? importedName(identity.lastName),
           loginIdentifiers: existingIdentifier
-            ? subject.loginIdentifiers
+            ? [
+                ...(subject.loginIdentifiers ?? []).filter(
+                  (identifier) =>
+                    identifier.kind !== "username" ||
+                    (identifier.productId !== PRODUCT_ID && identifier.productId !== LEGACY_PRODUCT_ID),
+                ),
+                {
+                  kind: "username",
+                  productId: PRODUCT_ID,
+                  value: username,
+                  normalizedValue: username,
+                },
+              ]
             : [
                 ...(subject.loginIdentifiers ?? []),
                 {

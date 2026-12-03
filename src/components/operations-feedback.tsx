@@ -28,6 +28,18 @@ export function OperationsFeedback({ query }: { query: OperationsQuery }) {
       {query.notice === "account-updated" ? (
         <DashboardNotice message="Account status updated." kind="success" />
       ) : null}
+      {query.notice === "account-email-verified" ? (
+        <DashboardNotice
+          message="Email address marked verified by a platform administrator."
+          kind="success"
+        />
+      ) : null}
+      {query.error === "account-email-verification-failed" ? (
+        <DashboardNotice
+          message="That email address could not be marked verified. Check the account and try again."
+          kind="error"
+        />
+      ) : null}
       {query.notice === "account-details-updated" ? (
         <DashboardNotice message="Account details updated." kind="success" />
       ) : null}

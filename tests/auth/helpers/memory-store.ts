@@ -83,6 +83,7 @@ export class MemoryStore {
   >();
   readonly events: AuthEvent[] = [];
   readonly writes: AuthRecord[] = [];
+  readonly removedProductUsernameIndexes: Array<{ productId: string; username: string; subjectId: string }> = [];
   objectReads = 0;
   listRequests = 0;
 
@@ -263,6 +264,16 @@ export class MemoryStore {
       writtenAt: new Date().toISOString(),
       record,
     });
+  }
+
+  async moveRecord(previous: AuthRecord, next: AuthRecord) {
+    this.records.delete(this.key(previous.kind, storedId(previous)));
+    await this.writeRecord(next, 1);
+  }
+
+  async removeProductUsernameLookupIndex(productId: string, username: string, subjectId: string) {
+    this.removedProductUsernameIndexes.push({ productId, username, subjectId });
+    // The in-memory store resolves usernames directly from subject records.
   }
 
   async appendEvent(event: AuthEvent) {

@@ -20,11 +20,14 @@ import {
   prepareOrganizationInvitationResend,
   removeOrganizationMember,
   removeProductMember,
+  repairSystemConceptsProductAccess,
   revokeOrganizationInvitation,
   revokeProductInvitation,
+  setProductMemberAccessRole,
   updateOrganizationMemberRole,
   updateProductMemberRole,
 } from "@/lib/auth/service";
+import { SYSTEM_CONCEPTS_PRODUCT_ID } from "@/lib/auth/system-concepts-roles";
 import { firstValue, publicActionError } from "./shared";
 
 async function productPeopleActionContext(formData: FormData) {
@@ -40,6 +43,36 @@ async function productPeopleActionContext(formData: FormData) {
       organizationId,
     )}/products/${encodeURIComponent(productId)}/people`,
   };
+}
+
+export async function repairSystemConceptsProductAccessAction(formData: FormData): Promise<void> {
+  const current = await getCurrentSession();
+  if (!current) redirect("/login");
+  const organizationId = firstValue(formData, "organizationId");
+  const productId = firstValue(formData, "productId");
+  const productPath = `/dashboard/${encodeURIComponent(
+    organizationId,
+  )}/products/${encodeURIComponent(productId)}`;
+  if (productId !== SYSTEM_CONCEPTS_PRODUCT_ID) {
+    redirect(`${productPath}?error=systemconcepts-access-repair`);
+  }
+
+  let result: Awaited<ReturnType<typeof repairSystemConceptsProductAccess>>;
+  try {
+    result = await repairSystemConceptsProductAccess(
+      current.subject.subjectId,
+      organizationId,
+    );
+  } catch {
+    redirect(`${productPath}?error=systemconcepts-access-repair`);
+  }
+
+  revalidatePath(productPath);
+  revalidatePath(`${productPath}/people`);
+  const notice = result.changedMemberships
+    ? "systemconcepts-access-repaired"
+    : "systemconcepts-access-already-repaired";
+  redirect(`${productPath}?notice=${notice}`);
 }
 
 async function mutateProductPeopleRecord(
@@ -319,6 +352,27 @@ export async function updateProductMemberRoleAction(formData: FormData): Promise
     redirect(`${productPath}?error=member-update`);
   }
   redirect(`${productPath}?notice=member-updated`);
+}
+
+export async function updateProductMemberAccessRoleAction(formData: FormData): Promise<void> {
+  const { current, organizationId, productId, productPath } =
+    await productPeopleActionContext(formData);
+  const subjectId = firstValue(formData, "subjectId");
+  const memberPath = `${productPath}/${encodeURIComponent(subjectId)}`;
+  try {
+    await setProductMemberAccessRole(
+      current.subject.subjectId,
+      organizationId,
+      productId,
+      subjectId,
+      firstValue(formData, "accessRoleId"),
+    );
+  } catch {
+    redirect(`${memberPath}?error=product-access-role-update`);
+  }
+  revalidatePath(productPath);
+  revalidatePath(memberPath);
+  redirect(`${memberPath}?notice=product-access-role-updated`);
 }
 
 export async function removeProductMemberAction(formData: FormData): Promise<void> {

@@ -86,12 +86,14 @@ Use a Spaces key with **Read** permission in Vercel and a key with **Read/Write/
 in Railway. DigitalOcean supports per-bucket limited-access keys; see
 [Managing Spaces access](https://docs.digitalocean.com/products/spaces/how-to/manage-access/).
 
-After deploying the organization membership index code, rebuild the bucket indexes from the Railway
-writer environment. Run `node scripts/rebuild-spaces-indexes.mjs` once to review the dry-run counts,
-then run `node scripts/rebuild-spaces-indexes.mjs --apply`. The script writes the membership-index
-manifest only after all index objects have been written. Until that manifest exists, organization-wide
+Before deploying Gmail-aware email lookup code to a populated bucket, run the updated rebuild script
+from the release checkout with the Railway writer credentials. Pause writer mutations while applying
+it. Run `node scripts/rebuild-spaces-indexes.mjs` to review the dry-run results, resolve any reported
+email identity collisions, then run `node scripts/rebuild-spaces-indexes.mjs --apply`. The script
+rebuilds Gmail-aware email lookup keys without changing stored addresses and writes the membership-index
+manifest only after all index objects have been written. Until the manifest exists, organization-wide
 membership reads use the legacy scan; product and catalog-manager reads already use their narrower
-Spaces prefixes. New membership writes maintain the index automatically.
+Spaces prefixes. New membership writes maintain the indexes automatically.
 
 Server logs include structured `perminister.request.performance` events for API routes and the
 organization dashboard access and navigation reads. Each event records route, status, total duration,

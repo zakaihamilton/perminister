@@ -55,6 +55,7 @@ export default async function ProductPeoplePage({
         isProductOwner={isOwner}
       />
       <ProductPeopleSection
+        accessRoles={access.product.accessRoles ?? []}
         isOwner={isOwner}
         members={members}
         organizationId={organizationId}
