@@ -16,8 +16,8 @@ import {
   type ResourceScope,
   type SubjectId,
 } from "../domain";
+import { sameEmailIdentity } from "../email-identity";
 import { authMutationQueue } from "../mutation-queue";
-import { resolveConsumerProductRole } from "./product-roles";
 import { requireProductRoleUnlocked } from "./core";
 import { equalHex, hashHex } from "./passwords";
 import {
@@ -32,6 +32,7 @@ import {
   requireOrganizationRoleUnlocked,
   store,
 } from "./persistence";
+import { resolveConsumerProductRole } from "./product-roles";
 import { accessRoleSnapshot, canonicalEmail, validateScope } from "./validators";
 
 const ORGANIZATION_INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
@@ -113,7 +114,7 @@ export async function createOrganizationInvitation(
       for (const previous of invites.filter(
         (item) =>
           item.organizationId === organizationId &&
-          item.email === email &&
+          sameEmailIdentity(item.email, email) &&
           !item.consumedAt &&
           !item.revokedAt,
       )) {
@@ -222,7 +223,7 @@ export async function completeOrganizationInvitationResend(
         !previous ||
         previous.record.organizationId !== organizationId ||
         previous.record.productId ||
-        previous.record.email !== resent.record.email
+        !sameEmailIdentity(previous.record.email, resent.record.email)
       ) {
         throw new Error("Invitation not found.");
       }
@@ -234,7 +235,7 @@ export async function completeOrganizationInvitationResend(
         (entry) =>
           entry.organizationId === organizationId &&
           !entry.productId &&
-          entry.email === resent.record.email &&
+          sameEmailIdentity(entry.email, resent.record.email) &&
           entry.invitationId !== resentInvitationId &&
           !entry.consumedAt &&
           !entry.revokedAt,
@@ -289,7 +290,7 @@ export async function createProductInvitation(
           (invite) =>
             invite.organizationId === organizationId &&
             invite.productId === productId &&
-            invite.email === email &&
+            sameEmailIdentity(invite.email, email) &&
             !invite.consumedAt &&
             !invite.revokedAt,
         );
@@ -529,7 +530,7 @@ export async function acceptOrganizationInvitation(
         current.record.consumedAt ||
         current.record.revokedAt ||
         Date.parse(current.record.expiresAt) <= Date.now() ||
-        current.record.email !== subject.primaryEmail.toLowerCase() ||
+        !sameEmailIdentity(current.record.email, subject.primaryEmail) ||
         !equalHex(current.record.verifierDigestHex, hashHex(token))
       ) {
         throw new Error(

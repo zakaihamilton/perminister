@@ -173,6 +173,7 @@ export {
   assignProductRoleToExistingAccount,
   listProductMembers,
   removeProductMember,
+  repairSystemConceptsProductAccess,
   setProductMemberAccessRole,
   updateProductMemberRole,
 } from "./service/product-members";

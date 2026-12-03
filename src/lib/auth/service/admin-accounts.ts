@@ -9,6 +9,7 @@ import {
   type SubjectId,
   type SubjectRecord,
 } from "../domain";
+import { emailIdentityKey } from "../email-identity";
 import { authMutationQueue } from "../mutation-queue";
 import { type AuditEntry, auditEntriesForEvents } from "./activity-formatting";
 import {
@@ -119,13 +120,16 @@ export async function updateAccountDetailsForAdministrator(
       throw new Error("Enter a valid email address.");
     }
 
-    const emailChanged = primaryEmail !== current.primaryEmail;
+    const emailChanged =
+      primaryEmail === null || current.primaryEmail === null
+        ? primaryEmail !== current.primaryEmail
+        : emailIdentityKey(primaryEmail) !== emailIdentityKey(current.primaryEmail);
     if (emailChanged) {
       const administratorEmails = configuredAdministrators();
       if (
         current.primaryEmail &&
-        administratorEmails.has(current.primaryEmail.toLowerCase()) &&
-        (!primaryEmail || !administratorEmails.has(primaryEmail))
+        administratorEmails.has(emailIdentityKey(current.primaryEmail)) &&
+        (!primaryEmail || !administratorEmails.has(emailIdentityKey(primaryEmail)))
       ) {
         throw new Error(
           "Add the new administrator address to PERMINISTER_ADMIN_EMAILS before changing this email address.",
@@ -161,6 +165,9 @@ export async function updateAccountDetailsForAdministrator(
       kind: "subject",
       subjectId: actor.subjectId,
     });
+    if (emailChanged && current.primaryEmail) {
+      await store().deleteSubjectEmailLookupIndexes(current);
+    }
     return { emailChanged, subjectId: current.subjectId };
   });
 }
@@ -259,7 +266,7 @@ export async function updateAccountStatus(
     if (
       status === "disabled" &&
       current.record.primaryEmail &&
-      configuredAdministrators().has(current.record.primaryEmail.toLowerCase())
+      configuredAdministrators().has(emailIdentityKey(current.record.primaryEmail))
     ) {
       throw new Error(
         "Remove this address from PERMINISTER_ADMIN_EMAILS before disabling the account.",
@@ -295,7 +302,7 @@ export async function deleteAccountForAdministrator(
       throw new Error("Disable the account before deleting it.");
     if (
       initial.record.primaryEmail &&
-      configuredAdministrators().has(initial.record.primaryEmail.toLowerCase())
+      configuredAdministrators().has(emailIdentityKey(initial.record.primaryEmail))
     ) {
       throw new Error(
         "Remove this address from PERMINISTER_ADMIN_EMAILS before deleting the account.",
@@ -332,7 +339,7 @@ export async function deleteAccountForAdministrator(
       }
       if (
         current.record.primaryEmail &&
-        configuredAdministrators().has(current.record.primaryEmail.toLowerCase())
+        configuredAdministrators().has(emailIdentityKey(current.record.primaryEmail))
       ) {
         throw new Error(
           "Remove this address from PERMINISTER_ADMIN_EMAILS before deleting the account.",

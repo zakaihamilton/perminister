@@ -20,12 +20,14 @@ import {
   prepareOrganizationInvitationResend,
   removeOrganizationMember,
   removeProductMember,
+  repairSystemConceptsProductAccess,
   revokeOrganizationInvitation,
   revokeProductInvitation,
   setProductMemberAccessRole,
   updateOrganizationMemberRole,
   updateProductMemberRole,
 } from "@/lib/auth/service";
+import { SYSTEM_CONCEPTS_PRODUCT_ID } from "@/lib/auth/system-concepts-roles";
 import { firstValue, publicActionError } from "./shared";
 
 async function productPeopleActionContext(formData: FormData) {
@@ -37,10 +39,38 @@ async function productPeopleActionContext(formData: FormData) {
     current,
     organizationId,
     productId,
+    productDetailsPath: `/dashboard/${encodeURIComponent(
+      organizationId,
+    )}/products/${encodeURIComponent(productId)}`,
     productPath: `/dashboard/${encodeURIComponent(
       organizationId,
     )}/products/${encodeURIComponent(productId)}/people`,
   };
+}
+
+export async function repairSystemConceptsProductAccessAction(formData: FormData): Promise<void> {
+  const { current, organizationId, productId, productDetailsPath: productPath } =
+    await productPeopleActionContext(formData);
+  if (productId !== SYSTEM_CONCEPTS_PRODUCT_ID) {
+    redirect(`${productPath}?error=systemconcepts-access-repair`);
+  }
+
+  let result: Awaited<ReturnType<typeof repairSystemConceptsProductAccess>>;
+  try {
+    result = await repairSystemConceptsProductAccess(
+      current.subject.subjectId,
+      organizationId,
+    );
+  } catch {
+    redirect(`${productPath}?error=systemconcepts-access-repair`);
+  }
+
+  revalidatePath(productPath);
+  revalidatePath(`${productPath}/people`);
+  const notice = result.changedMemberships
+    ? "systemconcepts-access-repaired"
+    : "systemconcepts-access-already-repaired";
+  redirect(`${productPath}?notice=${notice}`);
 }
 
 async function mutateProductPeopleRecord(

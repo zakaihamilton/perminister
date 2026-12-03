@@ -15,6 +15,7 @@ import {
   type ResourceScope,
   type SubjectRecord,
 } from "../domain";
+import { emailIdentityKey } from "../email-identity";
 
 const PERSON_NAME_MAX_LENGTH = 80;
 
@@ -152,7 +153,7 @@ export function configuredAdministrators(): Set<string> {
   return new Set(
     (process.env.PERMINISTER_ADMIN_EMAILS ?? "")
       .split(",")
-      .map((email) => email.trim().toLowerCase())
+      .map((email) => emailIdentityKey(email))
       .filter(Boolean),
   );
 }
@@ -165,7 +166,7 @@ export function isAdministrator(subject: SubjectRecord): boolean {
   return (
     !!subject.primaryEmail &&
     !!subject.emailVerifiedAt &&
-    configuredAdministrators().has(subject.primaryEmail.toLowerCase())
+    configuredAdministrators().has(emailIdentityKey(subject.primaryEmail))
   );
 }
 

@@ -19,6 +19,7 @@ import {
   getProductShareInfo,
   listConsumerClientsForProduct,
 } from "@/lib/auth/service";
+import { SYSTEM_CONCEPTS_PRODUCT_ID } from "@/lib/auth/system-concepts-roles";
 
 export default async function ProductPage({ params, searchParams }: ProductPageWithSearchParams) {
   const [context, query] = await Promise.all([
@@ -48,6 +49,13 @@ export default async function ProductPage({ params, searchParams }: ProductPageW
   const productRole = productAccess.membership?.role;
   const canManageProduct =
     !isArchived && !isMovePending && (productRole === "owner" || productRole === "admin");
+  const canRecoverSystemConceptsAccess =
+    productId === SYSTEM_CONCEPTS_PRODUCT_ID &&
+    productAccess.catalogManager &&
+    productAccess.catalogRole === "owner" &&
+    !productAccess.membership &&
+    !isArchived &&
+    !isMovePending;
 
   return (
     <>
@@ -70,6 +78,27 @@ export default async function ProductPage({ params, searchParams }: ProductPageW
         notice={query.notice}
         reason={query.reason}
       />
+      {canRecoverSystemConceptsAccess ? (
+        <section className="dashboard-card product-access-recovery-card">
+          <div className="dashboard-card-heading">
+            <div>
+              <h2>Restore System Concepts access</h2>
+              <p>
+                Your organization owner account is missing its active product role. Repair the
+                affected System Concepts member scopes and restore your existing owner access.
+                Other disabled members will stay disabled.
+              </p>
+            </div>
+          </div>
+          <form action="/actions/repairSystemConceptsProductAccessAction" method="post">
+            <input type="hidden" name="organizationId" value={organizationId} />
+            <input type="hidden" name="productId" value={productId} />
+            <button className="button button-primary" type="submit">
+              Restore access and repair member scopes
+            </button>
+          </form>
+        </section>
+      ) : null}
       {canManageProduct ? (
         <Suspense fallback={<ProductPanelSkeleton label="Loading setup details" />}>
           <ProductOnboardingPanel
