@@ -1,6 +1,8 @@
-import { timingSafeEqual } from "node:crypto";
 import { isJsonObject, NO_STORE_HEADERS } from "@/lib/auth/http";
-import { readMigrationRequest } from "@/lib/auth/migration-request";
+import {
+  isMigrationRequestAuthorized,
+  readMigrationRequest,
+} from "@/lib/auth/migration-request";
 import {
   importSystemConceptsLegacyIdentities,
   type SystemConceptsLegacyIdentity,
@@ -11,16 +13,6 @@ export const dynamic = "force-dynamic";
 
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 const MAX_IDENTITIES = 10_000;
-
-function authorized(request: Request): boolean {
-  if (process.env.PERMINISTER_ENABLE_SYSTEMCONCEPTS_IMPORT !== "true") return false;
-  const expected = process.env.PERMINISTER_SYSTEMCONCEPTS_IMPORT_SECRET ?? "";
-  const provided = request.headers.get("x-perminister-migration-secret") ?? "";
-  const expectedBytes = Buffer.from(expected, "utf8");
-  const providedBytes = Buffer.from(provided, "utf8");
-  if (expectedBytes.length < 32 || providedBytes.length !== expectedBytes.length) return false;
-  return timingSafeEqual(expectedBytes, providedBytes);
-}
 
 function validIdentity(value: unknown): value is SystemConceptsLegacyIdentity {
   if (!isJsonObject(value)) return false;
@@ -56,7 +48,11 @@ export async function POST(request: Request) {
     request,
     MAX_BODY_BYTES,
     "systemconcepts",
-    authorized(request),
+    isMigrationRequestAuthorized(
+      request,
+      process.env.PERMINISTER_ENABLE_SYSTEMCONCEPTS_IMPORT === "true",
+      process.env.PERMINISTER_SYSTEMCONCEPTS_IMPORT_SECRET ?? "",
+    ),
     validMigrationBatch,
   );
   if (!parsed.ok) return parsed.response;
