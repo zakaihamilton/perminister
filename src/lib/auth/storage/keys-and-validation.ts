@@ -37,6 +37,8 @@ export function assertNoPlaintextSecrets(value: unknown, path = "record"): void 
 
   for (const [key, nested] of Object.entries(value)) {
     const normalizedKey = key.replace(/[^a-z0-9]/gi, "").toLowerCase();
+    const isPasswordChangeFlag =
+      normalizedKey === "passwordchangerequired" && typeof nested === "boolean";
     const isPlaintextCredentialField =
       normalizedKey.includes("secret") ||
       normalizedKey.includes("token") ||
@@ -44,7 +46,9 @@ export function assertNoPlaintextSecrets(value: unknown, path = "record"): void 
       normalizedKey === "apikey" ||
       normalizedKey === "rawapikey" ||
       normalizedKey === "authorization" ||
-      (normalizedKey.startsWith("password") && normalizedKey !== "passwordcredential");
+      (normalizedKey.startsWith("password") &&
+        normalizedKey !== "passwordcredential" &&
+        !isPasswordChangeFlag);
     if (isPlaintextCredentialField) {
       throw new Error(`Refusing to persist plaintext credential field at ${path}.${key}`);
     }
