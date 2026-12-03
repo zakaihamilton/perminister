@@ -573,23 +573,6 @@ export class SpacesAuthStore {
     }
   }
 
-  async removeProductUsernameLookupIndex(
-    productId: string,
-    username: string,
-    subjectId: SubjectId,
-  ): Promise<void> {
-    this.s3.assertWritable();
-    const product = safeSegment(productId);
-    const normalized = username.trim().toLowerCase();
-    if (!normalized || normalized.length > 254) return;
-    const digest = createHmac("sha256", this.identityIndexSecret)
-      .update(`${product}\0${normalized}`)
-      .digest("hex");
-    const key = `${INDEX_ROOT}/by-product-username/${product}/${digest}.json`;
-    const existing = await this.s3.readJson<{ subjectId?: unknown }>(key);
-    if (existing?.subjectId === subjectId) await this.s3.deleteObjectAtKey(key);
-  }
-
   appendEvent(event: AuthEvent): Promise<void> {
     return this.events.appendEvent(event);
   }

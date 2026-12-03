@@ -11,7 +11,6 @@ const INTERNAL_ONLY_PATHS = new Set([
   "/api/auth/session",
   "/api/auth/sentry8-import",
   "/api/auth/systemconcepts-import",
-  "/api/auth/systemconcepts-product-merge",
   "/api/dashboard/organization-preference",
 ]);
 

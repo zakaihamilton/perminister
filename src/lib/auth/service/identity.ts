@@ -64,7 +64,7 @@ export async function registerAccount(
     : null;
   if (
     consumerLoginIdentifier &&
-    consumerLoginIdentifier.productId.trim().toLowerCase() !== "system-concepts"
+    consumerLoginIdentifier.productId.trim().toLowerCase() !== "systemconcepts"
   ) {
     throw new Error("Product-specific self-registration is not enabled for this application.");
   }

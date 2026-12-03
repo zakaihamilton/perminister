@@ -21,7 +21,6 @@
     "storage:rebuild-indexes": "node scripts/rebuild-spaces-indexes.mjs",
     "db:migrate:postgres": "node scripts/migrate-postgres.mjs",
     "migration:import-systemconcepts-auth": "node scripts/import-systemconcepts-auth.mjs",
-    "migration:merge-systemconcepts-product": "node scripts/merge-systemconcepts-product.mjs",
     "lint": "biome lint .",
     "format": "biome format --write .",
     "format:check": "biome format .",

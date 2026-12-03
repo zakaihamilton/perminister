@@ -32,7 +32,6 @@ export interface SystemConceptsImportSummary {
 }
 
 const PRODUCT_ID = "systemconcepts";
-const LEGACY_PRODUCT_ID = "system-concepts";
 const SOURCE_ID = "systemconcepts";
 const BCRYPT_HASH_PATTERN = /^\$2[aby]\$(?:0[4-9]|1[0-6])\$[./A-Za-z0-9]{53}$/;
 
@@ -109,20 +108,10 @@ export async function importSystemConceptsLegacyIdentities(
         conflict("invalid System Concepts ID");
         continue;
       }
-      const [emailSubject, canonicalUsernameSubject, legacyUsernameSubject] = await Promise.all([
+      const [emailSubject, usernameSubject] = await Promise.all([
         email ? loadSubjectByEmailUnlocked(email) : Promise.resolve(null),
         loadSubjectByUsernameUnlocked(PRODUCT_ID, username),
-        loadSubjectByUsernameUnlocked(LEGACY_PRODUCT_ID, username),
       ]);
-      if (
-        canonicalUsernameSubject &&
-        legacyUsernameSubject &&
-        canonicalUsernameSubject.subjectId !== legacyUsernameSubject.subjectId
-      ) {
-        conflict("System Concepts ID already belongs to different canonical and legacy Perminister accounts");
-        continue;
-      }
-      const usernameSubject = canonicalUsernameSubject ?? legacyUsernameSubject;
       if (emailSubject && usernameSubject && emailSubject.subjectId !== usernameSubject.subjectId) {
         conflict("email and System Concepts ID already belong to different Perminister accounts");
         continue;
@@ -149,14 +138,14 @@ export async function importSystemConceptsLegacyIdentities(
         const existingIdentifier = subject.loginIdentifiers?.find(
           (identifier) =>
             identifier.kind === "username" &&
-            (identifier.productId === PRODUCT_ID || identifier.productId === LEGACY_PRODUCT_ID) &&
+            identifier.productId === PRODUCT_ID &&
             identifier.normalizedValue === username,
         );
         if (
           subject.loginIdentifiers?.some(
             (identifier) =>
               identifier.kind === "username" &&
-              (identifier.productId === PRODUCT_ID || identifier.productId === LEGACY_PRODUCT_ID) &&
+              identifier.productId === PRODUCT_ID &&
               identifier.normalizedValue !== username,
           )
         ) {
@@ -180,29 +169,22 @@ export async function importSystemConceptsLegacyIdentities(
           ...(email && !subject.primaryEmail ? { primaryEmail: email } : {}),
           firstName: subject.firstName ?? importedName(identity.firstName),
           lastName: subject.lastName ?? importedName(identity.lastName),
-          loginIdentifiers: [
-            ...(subject.loginIdentifiers ?? []).filter(
-              (identifier) =>
-                identifier.kind !== "username" ||
-                (identifier.productId !== PRODUCT_ID && identifier.productId !== LEGACY_PRODUCT_ID),
-            ),
-            {
-              kind: "username",
-              productId: PRODUCT_ID,
-              value: username,
-              normalizedValue: username,
-            },
-          ],
+          loginIdentifiers: existingIdentifier
+            ? subject.loginIdentifiers
+            : [
+                ...(subject.loginIdentifiers ?? []),
+                {
+                  kind: "username",
+                  productId: PRODUCT_ID,
+                  value: username,
+                  normalizedValue: username,
+                },
+              ],
           legacySources: priorSource
             ? subject.legacySources
             : [...(subject.legacySources ?? []), { source: SOURCE_ID, accountId: sourceId }],
           emailVerificationExemptProducts: Array.from(
-            new Set([
-              ...(subject.emailVerificationExemptProducts ?? []).filter(
-                (productId) => productId !== LEGACY_PRODUCT_ID,
-              ),
-              PRODUCT_ID,
-            ]),
+            new Set([...(subject.emailVerificationExemptProducts ?? []), PRODUCT_ID]),
           ),
           updatedAt: now,
         };

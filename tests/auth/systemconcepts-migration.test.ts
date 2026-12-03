@@ -21,7 +21,7 @@ describe("System Concepts identity import", () => {
     service = await import("../../src/lib/auth/service");
   });
 
-  it("links a legacy product username before the product-id merge runs", async () => {
+  it("links an existing canonical product username", async () => {
     const currentSubject = store.records.get(store.key("subject", SUBJECT_ID))!.record as SubjectRecord;
     store.seed({
       ...currentSubject,
@@ -29,12 +29,12 @@ describe("System Concepts identity import", () => {
       loginIdentifiers: [
         {
           kind: "username",
-          productId: "system-concepts",
+          productId: "systemconcepts",
           value: "teacher-01",
           normalizedValue: "teacher-01",
         },
       ],
-      emailVerificationExemptProducts: ["system-concepts"],
+      emailVerificationExemptProducts: ["systemconcepts"],
       updatedAt: new Date().toISOString(),
     });
 

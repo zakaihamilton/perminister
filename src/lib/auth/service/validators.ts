@@ -58,7 +58,7 @@ export function isEmailVerifiedOrExemptForProduct(
   productId: string,
 ): boolean {
   const importedSystemConceptsAccount =
-    ["system-concepts", "systemconcepts"].includes(productId.trim().toLowerCase()) &&
+    productId.trim().toLowerCase() === "systemconcepts" &&
     subject.legacySources?.some((source) => source.source === "systemconcepts") === true;
   return (
     isEmailVerifiedOrExempt(subject) ||
@@ -127,9 +127,7 @@ export function normalizedPersonName(
 
 export function normalizeProductUsername(value: string, productId?: string): string {
   const username = value.trim().toLowerCase();
-  const isSystemConceptsId = ["system-concepts", "systemconcepts"].includes(
-    productId?.trim().toLowerCase() ?? "",
-  );
+  const isSystemConceptsId = productId?.trim().toLowerCase() === "systemconcepts";
   const validUsername = isSystemConceptsId
     ? /^[a-z0-9_-]{1,254}$/.test(username)
     : /^[a-z0-9][a-z0-9_-]{0,79}$/.test(username);
