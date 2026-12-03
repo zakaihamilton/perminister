@@ -23,11 +23,11 @@ export {
   getAccountForAdministrator,
   listAccountsForAdministrator,
   loadDashboardData,
+  markAccountEmailVerifiedForAdministrator,
   type PublicAccount,
   previewLegacyAccessRetirement,
   retireLegacyAccess,
   updateAccountDetailsForAdministrator,
-  markAccountEmailVerifiedForAdministrator,
   updateAccountStatus,
 } from "./service/admin-accounts";
 export {
@@ -233,6 +233,11 @@ export {
   type SystemConceptsImportSummary,
   type SystemConceptsLegacyIdentity,
 } from "./service/systemconcepts-migration";
+export {
+  LEGACY_SYSTEM_CONCEPTS_PRODUCT_ID,
+  mergeSystemConceptsLegacyProduct,
+  type SystemConceptsProductMergeSummary,
+} from "./service/systemconcepts-product-merge";
 export {
   administratorEmailsConfigured,
   ConsumerProductAccessDeniedError,
