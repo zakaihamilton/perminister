@@ -887,6 +887,13 @@ async function mergeUnlocked(apply: boolean): Promise<SystemConceptsProductMerge
   const memberships = records.filter(
     (record): record is OrganizationMembershipRecord => record.kind === "organization-membership",
   );
+  const legacyMemberships = memberships.filter(
+    (membership) => membership.productId === LEGACY_SYSTEM_CONCEPTS_PRODUCT_ID,
+  );
+  const legacyMembershipsToMerge = legacyMemberships.filter(
+    (membership) =>
+      membership.status !== "disabled" || (membership.permissionGrants?.length ?? 0) > 0,
+  );
   const currentMemberships = new Map(
     memberships
       .filter((membership) => membership.productId === SYSTEM_CONCEPTS_PRODUCT_ID)
@@ -895,6 +902,13 @@ async function mergeUnlocked(apply: boolean): Promise<SystemConceptsProductMerge
   const membershipsByProductSubject = new Map<string, OrganizationMembershipRecord[]>();
   for (const membership of memberships) {
     if (membership.productId !== LEGACY_SYSTEM_CONCEPTS_PRODUCT_ID && membership.productId !== SYSTEM_CONCEPTS_PRODUCT_ID) continue;
+    if (
+      membership.productId === LEGACY_SYSTEM_CONCEPTS_PRODUCT_ID &&
+      membership.status === "disabled" &&
+      (membership.permissionGrants?.length ?? 0) === 0
+    ) {
+      continue;
+    }
     const key = `${membership.productId}:${membership.organizationId}:${membership.subjectId}`;
     const list = membershipsByProductSubject.get(key) ?? [];
     list.push(membership);
@@ -910,9 +924,7 @@ async function mergeUnlocked(apply: boolean): Promise<SystemConceptsProductMerge
       }
     }
   }
-  for (const legacyMembership of memberships.filter(
-    (membership) => membership.productId === LEGACY_SYSTEM_CONCEPTS_PRODUCT_ID,
-  )) {
+  for (const legacyMembership of legacyMembershipsToMerge) {
     const key = `${legacyMembership.organizationId}:${legacyMembership.subjectId}`;
     const current = currentMemberships.get(key);
     const mapping = roleMapsByOrganization.get(legacyMembership.organizationId) ??
@@ -1124,9 +1136,8 @@ async function mergeUnlocked(apply: boolean): Promise<SystemConceptsProductMerge
     productsMerged: activeLegacyProducts.filter((product) =>
       canonicalProducts.some((candidate) => candidate.organizationId === product.organizationId),
     ).length,
-    membershipsMoved: memberships.filter((membership) => membership.productId === LEGACY_SYSTEM_CONCEPTS_PRODUCT_ID).length,
-    grantsMoved: memberships
-      .filter((membership) => membership.productId === LEGACY_SYSTEM_CONCEPTS_PRODUCT_ID)
+    membershipsMoved: legacyMembershipsToMerge.length,
+    grantsMoved: legacyMembershipsToMerge
       .reduce((count, membership) => count + (membership.permissionGrants?.length ?? 0), 0),
     invitationsMoved: invitationRecords.filter((item) => item.productId === LEGACY_SYSTEM_CONCEPTS_PRODUCT_ID).length,
     clientsRebound: records.filter((record) => record.kind === "consumer-client" && record.productId === LEGACY_SYSTEM_CONCEPTS_PRODUCT_ID).length,
