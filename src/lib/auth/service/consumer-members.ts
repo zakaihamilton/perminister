@@ -31,7 +31,9 @@ import {
 } from "./persistence";
 import {
   canonicalEmail,
+  configuredAdministrators,
   consumerProductState,
+  normalizedPersonName,
   normalizeProductUsername,
   productMembershipHasPermission,
   requireVerifiedActiveSubject,
@@ -54,6 +56,8 @@ type ConsumerResourceScope = Extract<ResourceScope, { kind: "workspace" | "proje
 export interface ConsumerScopedMemberView {
   subjectId: SubjectId;
   email: string | null;
+  firstName: string | null;
+  lastName: string | null;
   username: string | null;
   emailVerified: boolean;
   active: boolean;
@@ -251,6 +255,29 @@ function usernameForProduct(subject: SubjectRecord, productId: string): string |
   );
 }
 
+function consumerScopedMemberView(
+  subject: SubjectRecord,
+  membership: OrganizationMembershipRecord,
+  grant: MembershipRecord,
+  productId: string,
+  roleFallback = "",
+): ConsumerScopedMemberView {
+  return {
+    subjectId: subject.subjectId,
+    email: subject.primaryEmail,
+    firstName: subject.firstName ?? null,
+    lastName: subject.lastName ?? null,
+    username: usernameForProduct(subject, productId),
+    emailVerified: !!subject.emailVerifiedAt,
+    active:
+      subject.status === "active" &&
+      consumerProductState(subject, productId).status === "active" &&
+      membership.status === "active" &&
+      grant.status === "active",
+    role: grant.accessRole?.name ?? roleFallback,
+  };
+}
+
 export async function listConsumerMembers(
   actorId: SubjectId,
   authenticatedProductId: string,
@@ -271,18 +298,7 @@ export async function listConsumerMembers(
       if (!grant) return null;
       const subject = await loadSubjectUnlocked(membership.subjectId);
       if (!subject) return null;
-      return {
-        subjectId: subject.subjectId,
-        email: subject.primaryEmail,
-        username: usernameForProduct(subject, scope.productId),
-        emailVerified: !!subject.emailVerifiedAt,
-        active:
-          subject.status === "active" &&
-          consumerProductState(subject, scope.productId).status === "active" &&
-          membership.status === "active" &&
-          grant.status === "active",
-        role: grant.accessRole?.name ?? "",
-      } satisfies ConsumerScopedMemberView;
+      return consumerScopedMemberView(subject, membership, grant, scope.productId);
     });
     return members
       .filter((member): member is ConsumerScopedMemberView => member !== null)
@@ -755,13 +771,12 @@ export async function createConsumerMember(
         }
         subject = await ensureConsumerUsernameUnlocked(subject, input.productId, username);
       }
-      await ensureConsumerProductMembershipUnlocked(subject, scope.organizationId, scope.productId);
-      const productMembership = await store().readOrganizationMembership(
+      const productMembership = await ensureConsumerProductMembershipUnlocked(
+        subject,
         scope.organizationId,
-        subject.subjectId,
         scope.productId,
       );
-      const priorGrant = productMembership ? consumerMemberGrant(productMembership, scope) : null;
+      const priorGrant = consumerMemberGrant(productMembership, scope);
       const grant = await setConsumerMemberRoleUnlocked(
         actorMembership.subjectId,
         authenticatedProductId,
@@ -772,14 +787,7 @@ export async function createConsumerMember(
       );
       return {
         created,
-        member: {
-          subjectId: subject.subjectId,
-          email: subject.primaryEmail,
-          username: usernameForProduct(subject, scope.productId),
-          emailVerified: !!subject.emailVerifiedAt,
-          active: subject.status === "active" && grant.status === "active",
-          role: grant.accessRole?.name ?? input.role,
-        },
+        member: consumerScopedMemberView(subject, productMembership, grant, scope.productId, input.role),
       };
     }),
   );
@@ -793,6 +801,9 @@ export async function updateConsumerMember(
     role?: string;
     status?: "active" | "disabled";
     password?: string;
+    firstName?: string;
+    lastName?: string;
+    email?: string;
   },
 ): Promise<void> {
   assertOpaqueId(subjectIdInput);
@@ -804,10 +815,28 @@ export async function updateConsumerMember(
   ) {
     throw new Error("Choose a role supported by this application.");
   }
-  if (input.status === undefined && input.role === undefined && input.password === undefined) {
-    throw new Error("Provide a role, status, or password change.");
+  const profileRequested =
+    input.firstName !== undefined ||
+    input.lastName !== undefined ||
+    input.email !== undefined;
+  if (
+    input.status === undefined &&
+    input.role === undefined &&
+    input.password === undefined &&
+    !profileRequested
+  ) {
+    throw new Error("Provide a role, status, password, or profile change.");
   }
   if (input.password !== undefined) validatePassword(input.password);
+  const firstName =
+    input.firstName === undefined
+      ? undefined
+      : normalizedPersonName(input.firstName, "First");
+  const lastName =
+    input.lastName === undefined
+      ? undefined
+      : normalizedPersonName(input.lastName, "Last");
+  const email = input.email === undefined ? undefined : canonicalEmail(input.email);
   await authMutationQueue.run(() =>
     withOrganizationMutationLock(scope.organizationId, async () => {
       await requireConsumerScopeManagerUnlocked(actorId, authenticatedProductId, scope);
@@ -817,7 +846,11 @@ export async function updateConsumerMember(
         scope.organizationId,
         scope.productId,
       );
-      if (actorId === subjectId && !platformAdmin) {
+      if (
+        actorId === subjectId &&
+        !platformAdmin &&
+        (input.role !== undefined || input.status !== undefined || input.password !== undefined)
+      ) {
         throw new Error("Ask another administrator to change your account.");
       }
       const productMembership = await store().readOrganizationMembership(
@@ -827,20 +860,32 @@ export async function updateConsumerMember(
       );
       const currentGrant = productMembership ? consumerMemberGrant(productMembership, scope) : null;
       if (!productMembership || !currentGrant) throw new Error("Member not found.");
-      const subject = input.password === undefined ? null : await loadSubjectUnlocked(subjectId);
-      if (input.password !== undefined && (!subject || subject.status !== "active")) {
+      const subject = profileRequested || input.password !== undefined
+        ? await loadSubjectUnlocked(subjectId)
+        : null;
+      if (
+        (profileRequested || input.password !== undefined) &&
+        (!subject || (input.password !== undefined && subject.status !== "active"))
+      ) {
         throw new Error("Member not found.");
       }
-      if (
-        subject &&
-        (await isConsumerIdentitySharedAcrossProductsUnlocked(
+      const emailChanged =
+        email !== undefined && email !== subject?.primaryEmail;
+      const identityShared = subject
+        ? await isConsumerIdentitySharedAcrossProductsUnlocked(
           subject,
           authenticatedProductId,
           scope.productId,
-        ))
-      ) {
+        )
+        : false;
+      if (identityShared && input.password !== undefined) {
         throw new Error(
           "An administrator cannot reset shared credentials across products; the account owner must.",
+        );
+      }
+      if (identityShared && emailChanged) {
+        throw new Error(
+          "This email is shared with another application and cannot be changed from this project.",
         );
       }
       const nextRole = input.role ?? currentGrant.accessRole?.name ?? null;
@@ -871,12 +916,96 @@ export async function updateConsumerMember(
           { kind: "subject", subjectId: actorId },
         );
       }
+      let profileUpdatedSubject: SubjectRecord | null = null;
+      if (profileRequested && subject) {
+        const primaryEmail = email ?? subject.primaryEmail;
+        if (emailChanged) {
+          if (
+            subject.primaryEmail &&
+            configuredAdministrators().has(subject.primaryEmail.toLowerCase()) &&
+            (!primaryEmail ||
+              !configuredAdministrators().has(primaryEmail.toLowerCase()))
+          ) {
+            throw new Error(
+              "Add the new administrator address to PERMINISTER_ADMIN_EMAILS before changing this email address.",
+            );
+          }
+          if (primaryEmail) {
+            const existing = await loadSubjectByEmailUnlocked(primaryEmail);
+            if (existing && existing.subjectId !== subject.subjectId) {
+              throw new Error("An account with this email address already exists.");
+            }
+          }
+        }
+        const nextFirstName = firstName === undefined ? subject.firstName : firstName;
+        const nextLastName = lastName === undefined ? subject.lastName : lastName;
+        const profileChanged =
+          nextFirstName !== subject.firstName ||
+          nextLastName !== subject.lastName ||
+          primaryEmail !== subject.primaryEmail;
+        if (profileChanged) {
+          let loginIdentifiers = subject.loginIdentifiers;
+          if (
+            emailChanged &&
+            subject.primaryEmail &&
+            loginIdentifiers?.some(
+              (identifier) =>
+                identifier.kind === "username" &&
+                identifier.productId === scope.productId &&
+                identifier.normalizedValue === subject.primaryEmail,
+            )
+          ) {
+            const usernameOwner = await store().findSubjectIdByUsername(
+              scope.productId,
+              primaryEmail!,
+            );
+            if (usernameOwner && usernameOwner !== subject.subjectId) {
+              throw new Error("That username is already in use.");
+            }
+            loginIdentifiers = loginIdentifiers.map((identifier) =>
+              identifier.kind === "username" &&
+              identifier.productId === scope.productId &&
+              identifier.normalizedValue === subject.primaryEmail
+                ? {
+                    ...identifier,
+                    value: primaryEmail!,
+                    normalizedValue: primaryEmail!,
+                  }
+                : identifier,
+            );
+          }
+          const nextSubject: SubjectRecord = {
+            ...subject,
+            firstName: nextFirstName,
+            lastName: nextLastName,
+            primaryEmail,
+            ...(emailChanged
+              ? {
+                  emailVerifiedAt: null,
+                  emailVerificationExempt: false,
+                  emailVerificationExemptProducts: (
+                    subject.emailVerificationExemptProducts ?? []
+                  ).filter((productId) => productId !== scope.productId),
+                  authVersion: subject.authVersion + 1,
+                  ...(loginIdentifiers ? { loginIdentifiers } : {}),
+                }
+              : {}),
+            updatedAt: new Date().toISOString(),
+          };
+          profileUpdatedSubject = nextSubject;
+          await persistRecord(nextSubject, "identity.consumer-profile-updated", {
+            kind: "subject",
+            subjectId: actorId,
+          });
+        }
+      }
       if (input.password !== undefined) {
+        const passwordSubject = profileUpdatedSubject ?? subject!;
         await persistRecord(
           {
-            ...subject!,
+            ...passwordSubject,
             passwordCredential: await createPasswordCredential(input.password),
-            authVersion: subject!.authVersion + 1,
+            authVersion: passwordSubject.authVersion + 1,
             updatedAt: new Date().toISOString(),
           },
           "credential.admin-reset",

@@ -152,6 +152,18 @@ export function requireConsumerJsonObjectRequest(
   return requireJsonObjectBody(requireConsumerJsonRequest(request, maxBytes), invalidBodyMessage);
 }
 
+export function consumerStatusPasswordFields(body: Record<string, unknown>): {
+  status?: "active" | "disabled";
+  password?: string;
+} {
+  const status = body.status;
+  const password = body.password;
+  return {
+    ...(status === "active" || status === "disabled" ? { status } : {}),
+    ...(typeof password === "string" ? { password } : {}),
+  };
+}
+
 export async function requireConsumerClient(request: Request): Promise<ConsumerClient | Response> {
   let client: ConsumerClient | null;
   try {
