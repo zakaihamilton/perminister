@@ -39,6 +39,9 @@ async function productPeopleActionContext(formData: FormData) {
     current,
     organizationId,
     productId,
+    productDetailsPath: `/dashboard/${encodeURIComponent(
+      organizationId,
+    )}/products/${encodeURIComponent(productId)}`,
     productPath: `/dashboard/${encodeURIComponent(
       organizationId,
     )}/products/${encodeURIComponent(productId)}/people`,
@@ -46,13 +49,8 @@ async function productPeopleActionContext(formData: FormData) {
 }
 
 export async function repairSystemConceptsProductAccessAction(formData: FormData): Promise<void> {
-  const current = await getCurrentSession();
-  if (!current) redirect("/login");
-  const organizationId = firstValue(formData, "organizationId");
-  const productId = firstValue(formData, "productId");
-  const productPath = `/dashboard/${encodeURIComponent(
-    organizationId,
-  )}/products/${encodeURIComponent(productId)}`;
+  const { current, organizationId, productId, productDetailsPath: productPath } =
+    await productPeopleActionContext(formData);
   if (productId !== SYSTEM_CONCEPTS_PRODUCT_ID) {
     redirect(`${productPath}?error=systemconcepts-access-repair`);
   }

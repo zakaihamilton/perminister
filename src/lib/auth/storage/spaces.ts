@@ -692,12 +692,17 @@ export class SpacesAuthStore {
         .digest("hex");
       keys.add(`${INDEX_ROOT}/by-external-identity/${identity.provider}/${digest}.json`);
     }
+    await this.deleteSubjectLookupIndexKeys(keys, subject.subjectId);
+  }
+
+  private async deleteSubjectLookupIndexKeys(
+    keys: Iterable<string>,
+    subjectId: SubjectId,
+  ): Promise<void> {
     await Promise.all(
       [...keys].map(async (key) => {
         const pointer = await this.s3.readJson<{ subjectId?: unknown }>(key);
-        if (pointer?.subjectId === subject.subjectId) {
-          await this.s3.deleteObjectAtKey(key);
-        }
+        if (pointer?.subjectId === subjectId) await this.s3.deleteObjectAtKey(key);
       }),
     );
   }
@@ -705,17 +710,9 @@ export class SpacesAuthStore {
   async deleteSubjectEmailLookupIndexes(subject: SubjectRecord): Promise<void> {
     this.s3.assertWritable();
     if (!subject.primaryEmail) return;
-    const indexKeys = subjectEmailLookupIndexKeys(
-      subject.primaryEmail,
-      this.identityIndexSecret,
-    );
-    await Promise.all(
-      indexKeys.map(async (key) => {
-        const pointer = await this.s3.readJson<{ subjectId?: unknown }>(key);
-        if (pointer?.subjectId === subject.subjectId) {
-          await this.s3.deleteObjectAtKey(key);
-        }
-      }),
+    await this.deleteSubjectLookupIndexKeys(
+      subjectEmailLookupIndexKeys(subject.primaryEmail, this.identityIndexSecret),
+      subject.subjectId,
     );
   }
 }
