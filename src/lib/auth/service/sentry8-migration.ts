@@ -73,6 +73,10 @@ function importedName(value: string): string | undefined {
   return normalized ? normalized.slice(0, 80) : undefined;
 }
 
+function isEmailLikeName(value: string | undefined): boolean {
+  return !!value && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+}
+
 function importedCredential(passwordHash: string): PasswordCredential {
   return {
     algorithm: "argon2id",
@@ -318,12 +322,17 @@ export async function importSentry8LegacyMemberships(
           ]
         : existing?.legacyProductPasswordCredentials;
       const now = new Date().toISOString();
+      const legacyDisplayName = importedName(group.rows[0].displayName);
+      const existingName = existing?.firstName;
+      const importedFirstName =
+        existingName && !isEmailLikeName(existingName)
+          ? existingName
+          : legacyDisplayName ?? existingName;
       const createdSubject: SubjectRecord = existing
         ? {
             ...existing,
             ...(existing.primaryEmail ? {} : { primaryEmail: group.email }),
-            firstName:
-              existing.firstName ?? importedName(group.rows[0].displayName),
+            firstName: importedFirstName,
             emailVerificationExemptProducts: Array.from(
               new Set([
                 ...(existing.emailVerificationExemptProducts ?? []),
@@ -349,7 +358,7 @@ export async function importSentry8LegacyMemberships(
             schemaVersion: 1,
             subjectId: newSubjectId(),
             status: "active",
-            firstName: importedName(group.rows[0].displayName),
+            firstName: legacyDisplayName,
             primaryEmail: group.email,
             emailVerifiedAt: null,
             emailVerificationExemptProducts: [PRODUCT_ID],

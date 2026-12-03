@@ -499,7 +499,7 @@ export function buildOpenApiSpec(): OpenApiDocument {
       "/api/auth/consumer/members": {
         get: {
           operationId: "listConsumerMembers",
-          summary: "List organization members",
+          summary: "List organization members with profile names",
           tags: ["Consumer Members"],
           security: CONSUMER_AND_BEARER_SECURITY,
           parameters: [TRACE_ID_PARAM_REF],
@@ -524,7 +524,7 @@ export function buildOpenApiSpec(): OpenApiDocument {
       "/api/auth/consumer/members/{subjectId}": {
         patch: {
           operationId: "updateConsumerMember",
-          summary: "Update an organization member's role or access",
+          summary: "Update an organization member's profile, role, or access",
           tags: ["Consumer Members"],
           security: CONSUMER_AND_BEARER_SECURITY,
           parameters: [TRACE_ID_PARAM_REF, pathParam("subjectId", "Member subject ID")],
