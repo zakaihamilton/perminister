@@ -36,6 +36,26 @@ export function AdminAccountDetailsForm({
           <dd>{new Date(account.createdAt).toLocaleDateString()}</dd>
         </div>
       </dl>
+      {!account.emailVerified && account.email ? (
+        <div>
+          <p className="form-hint admin-account-details-note">
+            A platform administrator can confirm this address manually. No email link is sent.
+          </p>
+          <form action="/actions/markAccountEmailVerifiedAction" method="post">
+            <input type="hidden" name="subjectId" value={account.subjectId} />
+            {operationsOrganizationId ? (
+              <input
+                type="hidden"
+                name="operationsOrganizationId"
+                value={operationsOrganizationId}
+              />
+            ) : null}
+            <button className="button button-secondary" type="submit">
+              Mark email verified
+            </button>
+          </form>
+        </div>
+      ) : null}
       <form
         action="/actions/updateAccountDetailsAction"
         method="post"

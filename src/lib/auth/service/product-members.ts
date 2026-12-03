@@ -10,19 +10,23 @@ import {
   type OrganizationId,
   type OrganizationMembershipRecord,
   type OrganizationRole,
+  type ResourceScope,
   type SubjectId,
 } from "../domain";
 import { authMutationQueue } from "../mutation-queue";
-import { resolveConsumerProductRole } from "./product-roles";
+import { SYSTEM_CONCEPTS_PRODUCT_ID } from "../system-concepts-roles";
 import { requireProductRoleUnlocked } from "./core";
 import {
   appendRecordActivityEvent,
   listRecordsWithRecovery,
   loadSubjectByEmailUnlocked,
+  loadSubjectUnlocked,
   mapMembershipsToSubjectContact,
   persistRecord,
+  requireOrganizationRoleUnlocked,
   store,
 } from "./persistence";
+import { resolveConsumerProductRole } from "./product-roles";
 import type { ProductMemberView } from "./products";
 import {
   accessRoleSnapshot,
@@ -30,6 +34,184 @@ import {
   isEmailVerifiedOrExemptForProduct,
   validateScope,
 } from "./validators";
+
+const LEGACY_SYSTEM_CONCEPTS_PRODUCT_ID = "system-concepts";
+const MAX_SYSTEM_CONCEPTS_REPAIR_MEMBERSHIPS = 27;
+const MAX_SYSTEM_CONCEPTS_REPAIR_SCOPES = 27;
+
+function rebindSystemConceptsScope(
+  scope: ResourceScope,
+  organizationId: string,
+): { scope: ResourceScope; changed: boolean } {
+  if (
+    scope.productId !== SYSTEM_CONCEPTS_PRODUCT_ID ||
+    scope.organizationId === organizationId
+  ) {
+    return { scope, changed: false };
+  }
+  return {
+    scope: { ...scope, organizationId: organizationId as OrganizationId },
+    changed: true,
+  };
+}
+
+function hasSystemConceptsAdminGrant(membership: OrganizationMembershipRecord): boolean {
+  return (membership.permissionGrants ?? []).some(
+    (grant) =>
+      grant.status === "active" &&
+      grant.scope.productId === SYSTEM_CONCEPTS_PRODUCT_ID &&
+      (grant.accessRole?.role === "admin" ||
+        grant.grants.some((permission) =>
+          permission.actions.includes(`${SYSTEM_CONCEPTS_PRODUCT_ID}:access:admin`),
+        )),
+  );
+}
+
+/**
+ * Repairs scopes left cross-bound by the legacy product merge. A disabled product owner is
+ * restored only when its legacy tombstone and merge activity record match this account.
+ */
+export async function repairSystemConceptsProductAccess(
+  actorId: SubjectId,
+  organizationId: string,
+): Promise<{ changedMemberships: number; repairedScopes: number; ownerRestored: boolean }> {
+  assertOpaqueId(organizationId);
+  return authMutationQueue.run(() =>
+    withOrganizationMutationLock(organizationId, async () => {
+      await requireOrganizationRoleUnlocked(actorId, organizationId, ["owner"]);
+
+      const [product, memberships, legacyMemberships, subjectRecord, events] = await Promise.all([
+        store().readProduct(organizationId, SYSTEM_CONCEPTS_PRODUCT_ID),
+        store().listOrganizationMemberships(organizationId, SYSTEM_CONCEPTS_PRODUCT_ID),
+        store().listOrganizationMemberships(organizationId, LEGACY_SYSTEM_CONCEPTS_PRODUCT_ID),
+        loadSubjectUnlocked(actorId),
+        store().listOrganizationEvents(organizationId, SYSTEM_CONCEPTS_PRODUCT_ID, 1000),
+      ]);
+      if (!product || product.productId !== SYSTEM_CONCEPTS_PRODUCT_ID) {
+        throw new Error("System Concepts product not found.");
+      }
+      if (!subjectRecord || subjectRecord.status !== "active" || subjectRecord.deletedAt) {
+        throw new Error("An active account is required to repair product access.");
+      }
+
+      const ownMemberships = memberships.filter((membership) => membership.subjectId === actorId);
+      const legacyOwnMemberships = legacyMemberships.filter(
+        (membership) => membership.subjectId === actorId,
+      );
+      if (ownMemberships.length !== 1 || legacyOwnMemberships.length !== 1) {
+        throw new Error("The matching System Concepts memberships could not be verified.");
+      }
+      const ownMembership = ownMemberships[0]!;
+      const legacyOwnMembership = legacyOwnMemberships[0]!;
+      if (
+        ownMembership.role !== "owner" ||
+        !hasSystemConceptsAdminGrant(ownMembership) ||
+        legacyOwnMembership.role !== "owner" ||
+        legacyOwnMembership.status !== "disabled" ||
+        (legacyOwnMembership.permissionGrants?.length ?? 0) !== 0
+      ) {
+        throw new Error("The System Concepts owner recovery conditions do not match.");
+      }
+      if (
+        ownMembership.status === "disabled" &&
+        !events.some(
+          (event) =>
+            event.type === "product.systemconcepts-access-merged" &&
+            event.payload.subjectId === actorId &&
+            event.payload.organizationId === organizationId,
+        )
+      ) {
+        throw new Error("No matching legacy merge event was found for this owner membership.");
+      }
+
+      const now = new Date().toISOString();
+      let repairedScopes = 0;
+      const updates: Array<{
+        previous: OrganizationMembershipRecord;
+        next: OrganizationMembershipRecord;
+      }> = [];
+
+      for (const membership of memberships) {
+        const restoringOwnOwner =
+          membership.subjectId === actorId &&
+          membership.role === "owner" &&
+          membership.status === "disabled";
+        if (membership.status !== "active" && !restoringOwnOwner) continue;
+
+        let membershipChanged = restoringOwnOwner;
+        const permissionGrants = (membership.permissionGrants ?? []).map((grant) => {
+          if (grant.status !== "active") return grant;
+
+          const grantScope = rebindSystemConceptsScope(grant.scope, membership.organizationId);
+          let grantChanged = grantScope.changed;
+          if (grantScope.changed) repairedScopes += 1;
+
+          const permissions = grant.grants.map((permission) => {
+            const permissionScope = rebindSystemConceptsScope(
+              permission.scope,
+              membership.organizationId,
+            );
+            if (permissionScope.changed) {
+              repairedScopes += 1;
+              grantChanged = true;
+            }
+            return permissionScope.changed
+              ? { ...permission, scope: permissionScope.scope }
+              : permission;
+          });
+
+          if (!grantChanged) return grant;
+          membershipChanged = true;
+          return { ...grant, scope: grantScope.scope, grants: permissions, updatedAt: now };
+        });
+
+        if (!membershipChanged) continue;
+        updates.push({
+          previous: membership,
+          next: {
+            ...membership,
+            status: restoringOwnOwner ? "active" : membership.status,
+            permissionGrants,
+            updatedAt: now,
+          },
+        });
+      }
+
+      if (
+        updates.length > MAX_SYSTEM_CONCEPTS_REPAIR_MEMBERSHIPS ||
+        repairedScopes > MAX_SYSTEM_CONCEPTS_REPAIR_SCOPES
+      ) {
+        throw new Error("The repair plan exceeds the approved System Concepts access changes.");
+      }
+
+      for (const update of updates) {
+        const current = await store().readOrganizationMembership(
+          organizationId,
+          update.previous.subjectId,
+          SYSTEM_CONCEPTS_PRODUCT_ID,
+        );
+        if (JSON.stringify(current) !== JSON.stringify(update.previous)) {
+          throw new Error("A product membership changed while access repair was being prepared.");
+        }
+      }
+
+      for (const update of updates) {
+        await persistRecord(
+          update.next,
+          "product.systemconcepts-access-repaired",
+          { kind: "subject", subjectId: actorId },
+          { repairedScopes },
+        );
+      }
+
+      return {
+        changedMemberships: updates.length,
+        repairedScopes,
+        ownerRestored: ownMembership.status === "disabled",
+      };
+    }),
+  );
+}
 
 export async function listProductMembers(
   actorId: SubjectId,

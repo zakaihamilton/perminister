@@ -12,6 +12,7 @@ import {
   type SubjectId,
   type SubjectRecord,
 } from "../domain";
+import { sameEmailIdentity } from "../email-identity";
 import { processLocalLoginThrottle } from "../login-throttle";
 import { authMutationQueue } from "../mutation-queue";
 import { withRequestPerformanceSpan } from "../performance";
@@ -170,7 +171,10 @@ export async function signInWithExternalIdentity(input: {
       if (existingSubject.status !== "active" || existingSubject.deletedAt) {
         throw new Error("This Perminister account cannot sign in.");
       }
-      if (!existingSubject.primaryEmail || canonicalEmail(existingSubject.primaryEmail) !== email) {
+      if (
+        !existingSubject.primaryEmail ||
+        !sameEmailIdentity(existingSubject.primaryEmail, email)
+      ) {
         throw new FederatedAccountLinkRequiredError();
       }
       if (existingSubject.externalIdentities?.some(({ provider }) => provider === input.provider)) {

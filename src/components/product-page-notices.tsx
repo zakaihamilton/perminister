@@ -66,6 +66,21 @@ export function ProductPageNotices({
           kind="success"
         />
       ) : null}
+      {notice === "systemconcepts-access-repaired" ? (
+        <DashboardNotice
+          message="System Concepts member access was repaired and your product owner access was restored."
+          kind="success"
+        />
+      ) : null}
+      {notice === "systemconcepts-access-already-repaired" ? (
+        <DashboardNotice message="System Concepts member access is already repaired." kind="success" />
+      ) : null}
+      {error === "systemconcepts-access-repair" ? (
+        <DashboardNotice
+          message="System Concepts access could not be repaired. No unrelated disabled memberships were changed."
+          kind="error"
+        />
+      ) : null}
       {error === "product-visibility-invalid" ? (
         <DashboardNotice
           message="Choose whether this product should be public or private."

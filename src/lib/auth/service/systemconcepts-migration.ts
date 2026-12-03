@@ -1,6 +1,7 @@
 import "server-only";
 
 import { newSubjectId, type SubjectRecord } from "../domain";
+import { emailIdentityKey, sameEmailIdentity } from "../email-identity";
 import { authMutationQueue } from "../mutation-queue";
 import {
   loadSubjectByEmailUnlocked,
@@ -95,11 +96,12 @@ export async function importSystemConceptsLegacyIdentities(
           continue;
         }
       }
-      if (email && seenEmails.has(email)) {
-        conflict(`email is also assigned to ${seenEmails.get(email)}`);
+      const emailKey = email ? emailIdentityKey(email) : "";
+      if (emailKey && seenEmails.has(emailKey)) {
+        conflict(`email is also assigned to ${seenEmails.get(emailKey)}`);
         continue;
       }
-      if (email) seenEmails.set(email, sourceId);
+      if (emailKey) seenEmails.set(emailKey, sourceId);
 
       let username: string;
       try {
@@ -124,7 +126,12 @@ export async function importSystemConceptsLegacyIdentities(
           conflict("Perminister account is already linked to a different System Concepts ID");
           continue;
         }
-        if (usernameSubject && email && subject.primaryEmail && subject.primaryEmail !== email) {
+        if (
+          usernameSubject &&
+          email &&
+          subject.primaryEmail &&
+          !sameEmailIdentity(subject.primaryEmail, email)
+        ) {
           conflict("System Concepts ID is already linked to a Perminister account with a different email");
           continue;
         }

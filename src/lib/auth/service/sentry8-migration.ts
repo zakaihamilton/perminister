@@ -12,6 +12,7 @@ import {
   type SubjectId,
   type SubjectRecord,
 } from "../domain";
+import { emailIdentityKey, sameEmailIdentity } from "../email-identity";
 import { authMutationQueue } from "../mutation-queue";
 import { createRoleMembershipRecord } from "./membership-record";
 import { loadApprovedOrganizationUnlocked, loadRecord, loadSubjectByEmailUnlocked, loadSubjectUnlocked, persistRecord, store } from "./persistence";
@@ -88,7 +89,7 @@ function sourceForEmail(email: string) {
 
 function hasSource(subject: SubjectRecord, email: string): boolean {
   return subject.legacySources?.some(
-    (source) => source.source === SOURCE_ID && source.accountId === email,
+    (source) => source.source === SOURCE_ID && sameEmailIdentity(source.accountId, email),
   ) === true;
 }
 
@@ -194,7 +195,8 @@ export async function importSentry8LegacyMemberships(
         }
       }
 
-      const projectEmailKey = `${row.projectId}:${email}`;
+      const emailKey = emailIdentityKey(email);
+      const projectEmailKey = `${row.projectId}:${emailKey}`;
       const otherUser = projectOwners.get(projectEmailKey);
       if (otherUser && otherUser !== row.sentry8UserId) {
         conflict(row.sentry8UserId, "duplicate normalized email in one project");
@@ -202,9 +204,9 @@ export async function importSentry8LegacyMemberships(
       }
       projectOwners.set(projectEmailKey, row.sentry8UserId);
 
-      const group = groups.get(email);
+      const group = groups.get(emailKey);
       if (!group) {
-        groups.set(email, {
+        groups.set(emailKey, {
           email,
           passwordHash: row.passwordHash,
           perministerSubjectId: row.perministerSubjectId,
@@ -261,7 +263,7 @@ export async function importSentry8LegacyMemberships(
       }
       if (
         existing?.primaryEmail &&
-        canonicalEmail(existing.primaryEmail) !== group.email
+        !sameEmailIdentity(existing.primaryEmail, group.email)
       ) {
         conflict(group.rows[0].sentry8UserId, "Perminister subject has a different email");
         continue;
@@ -273,17 +275,17 @@ export async function importSentry8LegacyMemberships(
       const existingSource = existing?.legacySources?.find(
         (item) => item.source === SOURCE_ID,
       );
-      if (existingSource && existingSource.accountId !== group.email) {
+      if (existingSource && !sameEmailIdentity(existingSource.accountId, group.email)) {
         conflict(group.rows[0].sentry8UserId, "Perminister subject is linked to another Sentry8 identity");
         continue;
       }
       if (existing) {
         const otherEmail = subjectOwners.get(existing.subjectId);
-        if (otherEmail && otherEmail !== group.email) {
+        if (otherEmail && otherEmail !== emailIdentityKey(group.email)) {
           conflict(group.rows[0].sentry8UserId, "Perminister subject is assigned to multiple Sentry8 email identities");
           continue;
         }
-        subjectOwners.set(existing.subjectId, group.email);
+        subjectOwners.set(existing.subjectId, emailIdentityKey(group.email));
       }
       const existingSentry8Credential = existing?.legacyProductPasswordCredentials?.find(
         (credential) => credential.productId === PRODUCT_ID,
