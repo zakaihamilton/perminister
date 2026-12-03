@@ -255,6 +255,28 @@ function usernameForProduct(subject: SubjectRecord, productId: string): string |
   );
 }
 
+function consumerScopedMemberView(
+  subject: SubjectRecord,
+  membership: OrganizationMembershipRecord,
+  grant: MembershipRecord,
+  roleFallback = "",
+): ConsumerScopedMemberView {
+  return {
+    subjectId: subject.subjectId,
+    email: subject.primaryEmail,
+    firstName: subject.firstName ?? null,
+    lastName: subject.lastName ?? null,
+    username: usernameForProduct(subject, membership.productId),
+    emailVerified: !!subject.emailVerifiedAt,
+    active:
+      subject.status === "active" &&
+      consumerProductState(subject, membership.productId).status === "active" &&
+      membership.status === "active" &&
+      grant.status === "active",
+    role: grant.accessRole?.name ?? roleFallback,
+  };
+}
+
 export async function listConsumerMembers(
   actorId: SubjectId,
   authenticatedProductId: string,
@@ -275,20 +297,7 @@ export async function listConsumerMembers(
       if (!grant) return null;
       const subject = await loadSubjectUnlocked(membership.subjectId);
       if (!subject) return null;
-      return {
-        subjectId: subject.subjectId,
-        email: subject.primaryEmail,
-        firstName: subject.firstName ?? null,
-        lastName: subject.lastName ?? null,
-        username: usernameForProduct(subject, scope.productId),
-        emailVerified: !!subject.emailVerifiedAt,
-        active:
-          subject.status === "active" &&
-          consumerProductState(subject, scope.productId).status === "active" &&
-          membership.status === "active" &&
-          grant.status === "active",
-        role: grant.accessRole?.name ?? "",
-      } satisfies ConsumerScopedMemberView;
+      return consumerScopedMemberView(subject, membership, grant);
     });
     return members
       .filter((member): member is ConsumerScopedMemberView => member !== null)
@@ -761,13 +770,12 @@ export async function createConsumerMember(
         }
         subject = await ensureConsumerUsernameUnlocked(subject, input.productId, username);
       }
-      await ensureConsumerProductMembershipUnlocked(subject, scope.organizationId, scope.productId);
-      const productMembership = await store().readOrganizationMembership(
+      const productMembership = await ensureConsumerProductMembershipUnlocked(
+        subject,
         scope.organizationId,
-        subject.subjectId,
         scope.productId,
       );
-      const priorGrant = productMembership ? consumerMemberGrant(productMembership, scope) : null;
+      const priorGrant = consumerMemberGrant(productMembership, scope);
       const grant = await setConsumerMemberRoleUnlocked(
         actorMembership.subjectId,
         authenticatedProductId,
@@ -778,16 +786,7 @@ export async function createConsumerMember(
       );
       return {
         created,
-        member: {
-          subjectId: subject.subjectId,
-          email: subject.primaryEmail,
-          firstName: subject.firstName ?? null,
-          lastName: subject.lastName ?? null,
-          username: usernameForProduct(subject, scope.productId),
-          emailVerified: !!subject.emailVerifiedAt,
-          active: subject.status === "active" && grant.status === "active",
-          role: grant.accessRole?.name ?? input.role,
-        },
+        member: consumerScopedMemberView(subject, productMembership, grant, input.role),
       };
     }),
   );

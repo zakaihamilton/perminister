@@ -3,7 +3,11 @@ import {
   consumerProductPolicy,
   isConsumerResourceScope,
 } from "@/lib/auth/consumer-policy";
-import { consumerServiceError, requireConsumerJsonObjectRequest } from "@/lib/auth/consumer-route";
+import {
+  consumerServiceError,
+  consumerStatusPasswordFields,
+  requireConsumerJsonObjectRequest,
+} from "@/lib/auth/consumer-route";
 import { NO_STORE_HEADERS } from "@/lib/auth/http";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
 import { removeConsumerMember, updateConsumerMember } from "@/lib/auth/service";
@@ -52,8 +56,7 @@ export const PATCH = withApiRoutePerformance(
       await updateConsumerMember(auth.current.subject.subjectId, auth.client.productId, subjectId, {
         ...consumerMemberScopeInput(body, auth.client.productId),
         ...(typeof body.role === "string" ? { role: body.role } : {}),
-        ...(body.status === "active" || body.status === "disabled" ? { status: body.status } : {}),
-        ...(typeof body.password === "string" ? { password: body.password } : {}),
+        ...consumerStatusPasswordFields(body),
         ...(typeof body.firstName === "string" ? { firstName: body.firstName } : {}),
         ...(typeof body.lastName === "string" ? { lastName: body.lastName } : {}),
         ...(typeof body.email === "string" ? { email: body.email } : {}),

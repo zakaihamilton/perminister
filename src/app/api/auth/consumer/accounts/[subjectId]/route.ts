@@ -1,5 +1,9 @@
 import { isOrganizationId } from "@/lib/auth/consumer-policy";
-import { consumerServiceError, requireConsumerJsonObjectRequest } from "@/lib/auth/consumer-route";
+import {
+  consumerServiceError,
+  consumerStatusPasswordFields,
+  requireConsumerJsonObjectRequest,
+} from "@/lib/auth/consumer-route";
 import { NO_STORE_HEADERS } from "@/lib/auth/http";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
 import { updateConsumerAccount } from "@/lib/auth/service";
@@ -46,10 +50,7 @@ export const PATCH = withApiRoutePerformance(
         {
           organizationId: body.organizationId.toLowerCase(),
           productId: auth.client.productId,
-          ...(body.status === "active" || body.status === "disabled"
-            ? { status: body.status }
-            : {}),
-          ...(typeof body.password === "string" ? { password: body.password } : {}),
+          ...consumerStatusPasswordFields(body),
           ...(body.revokeSessions === true ? { revokeSessions: true } : {}),
           ...(typeof body.platformAdmin === "boolean" ? { platformAdmin: body.platformAdmin } : {}),
         },
