@@ -244,6 +244,8 @@ export interface SubjectRecord {
   legacySources?: LegacyIdentitySource[];
   /** Federated sign-in identities linked to this account. */
   externalIdentities?: ExternalIdentity[];
+  /** New Sentry8 accounts must choose a password before using Sentry8. */
+  passwordChangeRequired?: boolean;
   /** Source reference selected as the authoritative password during a conflict resolution. */
   legacyCredentialSource?: string;
   /** App-specific account state; shared identity status remains independent across products. */

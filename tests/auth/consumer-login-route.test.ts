@@ -101,6 +101,20 @@ describe("consumer login route", () => {
     expect(mocks.authenticate).not.toHaveBeenCalled();
   });
 
+  it("does not issue a Sentry8 session while password setup is pending", async () => {
+    mocks.authenticate.mockResolvedValue({
+      ...subject,
+      passwordChangeRequired: true,
+    });
+
+    const response = await POST(loginRequest("temporary-password"));
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "password_change_required" });
+    expect(mocks.createConsumerSession).not.toHaveBeenCalled();
+    expect(mocks.listConsumerOrganizationsForSubject).not.toHaveBeenCalled();
+  });
+
   it("keeps the separate legacy rollout flag for other product clients", async () => {
     mocks.client.clientId = "33333333-3333-4333-8333-333333333333";
     mocks.client.productId = "visitoring";

@@ -6,6 +6,7 @@ import {
 } from "@/lib/auth/consumer-route";
 import { isJsonObject, NO_STORE_HEADERS } from "@/lib/auth/http";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
+import { isSentry8ConsumerClient } from "@/lib/auth/sentry8-consumer";
 import { createConsumerMember, listConsumerMembers } from "@/lib/auth/service";
 
 export const runtime = "nodejs";
@@ -59,12 +60,18 @@ export const POST = withApiRoutePerformance(
       body.role.length > 32 ||
       (body.email !== undefined && typeof body.email !== "string") ||
       (body.username !== undefined && typeof body.username !== "string") ||
-      (body.password !== undefined && typeof body.password !== "string")
+      (body.password !== undefined && typeof body.password !== "string") ||
+      (body.firstName !== undefined && typeof body.firstName !== "string") ||
+      (body.lastName !== undefined && typeof body.lastName !== "string") ||
+      (body.requirePasswordChange !== undefined && typeof body.requirePasswordChange !== "boolean")
     ) {
       return Response.json(
         { error: "Provide a valid resource scope, role, and email or username." },
         { status: 400, headers: NO_STORE_HEADERS },
       );
+    }
+    if (body.requirePasswordChange === true && !isSentry8ConsumerClient(context.client.clientId, context.client.productId)) {
+      return Response.json({ error: "This password setup option is not available." }, { status: 403, headers: NO_STORE_HEADERS });
     }
     try {
       const result = await createConsumerMember(
@@ -78,6 +85,9 @@ export const POST = withApiRoutePerformance(
           email: body.email as string | undefined,
           username: body.username as string | undefined,
           password: body.password as string | undefined,
+          firstName: body.firstName as string | undefined,
+          lastName: body.lastName as string | undefined,
+          requirePasswordChange: body.requirePasswordChange === true,
           role: body.role,
         },
       );

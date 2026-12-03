@@ -91,6 +91,12 @@ export const POST = withApiRoutePerformance(
     try {
       const identifier = body.identifier ?? body.email!;
       const subject = await authenticate(identifier, body.password, client.productId);
+      if (isSentry8Client && subject.passwordChangeRequired) {
+        return Response.json(
+          { error: "password_change_required" },
+          { status: 403, headers: NO_STORE_HEADERS },
+        );
+      }
       if (!isEmailVerifiedOrExemptForProduct(subject, client.productId)) {
         return Response.json(
           { error: "email_verification_required" },

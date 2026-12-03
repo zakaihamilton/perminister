@@ -99,6 +99,7 @@ export {
   authenticate,
   changePasswordForSubject,
   completeEmailAction,
+  completeRequiredPasswordChange,
   FederatedAccountLinkRequiredError,
   findAccountByEmail,
   GoogleAccountLinkRequiredError,

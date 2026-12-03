@@ -35,6 +35,10 @@ import {
 const SESSION_COOKIE = "perminister_session";
 const SESSION_LIFETIME_MS = MAX_CONSUMER_SESSION_LIFETIME_MS;
 
+function requiresConsumerPasswordSetup(subject: SubjectRecord, productId: string): boolean {
+  return productId.trim().toLowerCase() === "sentry8" && subject.passwordChangeRequired === true;
+}
+
 export interface AuthenticatedSession {
   session: SessionRecord;
   subject: SubjectRecord;
@@ -106,6 +110,9 @@ export async function createConsumerSession(
         loadSubjectUnlocked(subjectId),
       );
       requireVerifiedActiveSubject(subject, normalizedProductId);
+      if (requiresConsumerPasswordSetup(subject, normalizedProductId)) {
+        throw new Error("Required password setup is not complete.");
+      }
       if (
         !(await hasActiveConsumerProductEntitlement(
           subjectId,
@@ -143,6 +150,9 @@ export async function createConsumerSessionUnlocked(
 ): Promise<{ session: SessionRecord; token: string }> {
   const subjectId = subject.subjectId;
   requireVerifiedActiveSubject(subject, productId);
+  if (requiresConsumerPasswordSetup(subject, productId)) {
+    throw new Error("Required password setup is not complete.");
+  }
   const productState = consumerProductState(subject, productId);
   const sessionId = newSessionId();
   const token = `${sessionId}.${randomBytes(32).toString("base64url")}`;
@@ -239,7 +249,8 @@ export async function getSessionFromToken(
         subject.record.status !== "active" ||
         subject.record.authVersion !== record.authVersion ||
         (!!record.productId &&
-          (consumerProductState(subject.record, record.productId).sessionVersion !==
+          (requiresConsumerPasswordSetup(subject.record, record.productId) ||
+            consumerProductState(subject.record, record.productId).sessionVersion !==
             (record.productSessionVersion ?? 1) ||
             !(await hasActiveConsumerProductEntitlement(
               record.subjectId,
