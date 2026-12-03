@@ -7,7 +7,7 @@ import {
   readBoundedJson,
 } from "@/lib/auth/http";
 
-type MigrationKind = "sentry8" | "systemconcepts" | "systemconcepts-product-merge";
+type MigrationKind = "sentry8" | "systemconcepts";
 
 type MigrationMessages = {
   contentType: string;
@@ -25,11 +25,6 @@ const messages: Record<MigrationKind, MigrationMessages> = {
     contentType: "Expected a JSON migration batch.",
     tooLarge: "Migration batch is too large.",
     invalid: "Invalid migration batch.",
-  },
-  "systemconcepts-product-merge": {
-    contentType: "Expected a JSON merge request.",
-    tooLarge: "Merge request is too large.",
-    invalid: "Invalid merge request.",
   },
 };
 
