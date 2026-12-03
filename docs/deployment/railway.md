@@ -86,14 +86,17 @@ Use a Spaces key with **Read** permission in Vercel and a key with **Read/Write/
 in Railway. DigitalOcean supports per-bucket limited-access keys; see
 [Managing Spaces access](https://docs.digitalocean.com/products/spaces/how-to/manage-access/).
 
-Before deploying Gmail-aware email lookup code to a populated bucket, run the updated rebuild script
-from the release checkout with the Railway writer credentials. Pause writer mutations while applying
-it. Run `node scripts/rebuild-spaces-indexes.mjs` to review the dry-run results, resolve any reported
-email identity collisions, then run `node scripts/rebuild-spaces-indexes.mjs --apply`. The script
-rebuilds Gmail-aware email lookup keys without changing stored addresses and writes the membership-index
-manifest only after all index objects have been written. Until the manifest exists, organization-wide
-membership reads use the legacy scan; product and catalog-manager reads already use their narrower
-Spaces prefixes. New membership writes maintain the indexes automatically.
+After deploying Gmail-aware email lookup code to a populated bucket, run the updated rebuild script
+from the release checkout with the Railway writer credentials. The new reader checks both the
+Gmail-aware key and the legacy exact-email key, so existing exact-email sign-in keeps working until
+the rebuild; Gmail alias matching for existing accounts is available after it completes. Pause
+writer mutations while applying the rebuild. Run `node scripts/rebuild-spaces-indexes.mjs` to review
+the dry-run results, resolve any reported email identity collisions, then run
+`node scripts/rebuild-spaces-indexes.mjs --apply`. The script rebuilds Gmail-aware email lookup keys
+without changing stored addresses and writes the membership-index manifest only after all index
+objects have been written. Until the manifest exists, organization-wide membership reads use the
+legacy scan; product and catalog-manager reads already use their narrower Spaces prefixes. New
+membership writes maintain the indexes automatically.
 
 Server logs include structured `perminister.request.performance` events for API routes and the
 organization dashboard access and navigation reads. Each event records route, status, total duration,
