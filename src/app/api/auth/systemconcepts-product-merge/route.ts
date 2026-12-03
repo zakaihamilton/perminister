@@ -1,23 +1,12 @@
-import { timingSafeEqual } from "node:crypto";
 import { isJsonObject, NO_STORE_HEADERS } from "@/lib/auth/http";
-import { readMigrationRequest } from "@/lib/auth/migration-request";
+import {
+  isMigrationRequestAuthorized,
+  readMigrationRequest,
+} from "@/lib/auth/migration-request";
 import { mergeSystemConceptsLegacyProduct } from "@/lib/auth/service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-function authorized(request: Request): boolean {
-  if (process.env.PERMINISTER_ENABLE_SYSTEMCONCEPTS_PRODUCT_MERGE !== "true") return false;
-  const expected = process.env.PERMINISTER_SYSTEMCONCEPTS_PRODUCT_MERGE_SECRET ?? "";
-  const provided = request.headers.get("x-perminister-migration-secret") ?? "";
-  const expectedBytes = Buffer.from(expected, "utf8");
-  const providedBytes = Buffer.from(provided, "utf8");
-  return (
-    expectedBytes.length >= 32 &&
-    providedBytes.length === expectedBytes.length &&
-    timingSafeEqual(expectedBytes, providedBytes)
-  );
-}
 
 function validMergeRequest(value: unknown): value is { apply: boolean } {
   return (
@@ -32,7 +21,11 @@ export async function POST(request: Request) {
     request,
     1024,
     "systemconcepts-product-merge",
-    authorized(request),
+    isMigrationRequestAuthorized(
+      request,
+      process.env.PERMINISTER_ENABLE_SYSTEMCONCEPTS_PRODUCT_MERGE === "true",
+      process.env.PERMINISTER_SYSTEMCONCEPTS_PRODUCT_MERGE_SECRET ?? "",
+    ),
     validMergeRequest,
   );
   if (!parsed.ok) return parsed.response;

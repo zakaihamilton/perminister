@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import {
   isJsonObject,
   isJsonRequest,
@@ -38,6 +39,24 @@ type MigrationRequestResult<T> =
 
 function errorResponse(message: string, status: number): Response {
   return Response.json({ error: message }, { status, headers: NO_STORE_HEADERS });
+}
+
+export function isMigrationRequestAuthorized(
+  request: Request,
+  enabled: boolean,
+  expectedSecret: string,
+): boolean {
+  if (!enabled) return false;
+  const expectedBytes = Buffer.from(expectedSecret, "utf8");
+  const providedBytes = Buffer.from(
+    request.headers.get("x-perminister-migration-secret") ?? "",
+    "utf8",
+  );
+  return (
+    expectedBytes.length >= 32 &&
+    providedBytes.length === expectedBytes.length &&
+    timingSafeEqual(expectedBytes, providedBytes)
+  );
 }
 
 export async function readMigrationRequest<T>(
