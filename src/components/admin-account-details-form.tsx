@@ -89,17 +89,44 @@ export function AdminAccountDetailsForm({
             defaultValue={account.lastName ?? ""}
           />
         </label>
-        <label className="admin-account-details-email">
-          Primary email
-          <input
-            autoComplete="email"
-            maxLength={254}
-            name="primaryEmail"
-            type="email"
-            required={account.email !== null}
-            defaultValue={account.email ?? ""}
-          />
-        </label>
+        <div className="admin-account-details-email-row">
+          <label className="admin-account-details-email">
+            Primary email
+            <input
+              autoComplete="email"
+              maxLength={254}
+              name="primaryEmail"
+              type="email"
+              required={account.email !== null}
+              defaultValue={account.email ?? ""}
+            />
+          </label>
+          {!account.emailVerified && account.email ? (
+            <>
+              <button
+                className="button button-secondary"
+                formAction="/actions/markAccountEmailVerifiedAction"
+                formNoValidate
+                type="submit"
+              >
+                Mark email verified
+              </button>
+              <button
+                className="button button-secondary"
+                formAction="/actions/resendAccountEmailVerificationAction"
+                formNoValidate
+                type="submit"
+              >
+                Resend verification email
+              </button>
+            </>
+          ) : null}
+        </div>
+        {!account.emailVerified && account.email ? (
+          <p className="form-hint admin-account-details-note admin-account-verification-note">
+            Marking the address verified sends no email. Resending sends a link to the address currently on the account.
+          </p>
+        ) : null}
         <p className="form-hint admin-account-details-note">
           Changing the email signs out this account and requires email verification before the new
           address can be used for verified account access.

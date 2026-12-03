@@ -98,7 +98,7 @@ export const GET = withApiRoutePerformance(
               current.subject.loginIdentifiers?.find((item) => item.productId === client.productId)
                 ?.value ?? null,
             legacyAccountId:
-              client.productId === "systemconcepts"
+              client.productId.trim().toLowerCase() === "systemconcepts"
                 ? (current.subject.legacySources?.find(
                     (source) => source.source === "systemconcepts",
                   )?.accountId ?? null)

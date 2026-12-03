@@ -63,10 +63,30 @@
   max-width: 680px;
 }
 
-:where(.appScope) :global(.admin-account-details-email),
+:where(.appScope) :global(.admin-account-details-email-row),
 :where(.appScope) :global(.admin-account-details-note),
 :where(.appScope) :global(.admin-account-details-form-actions) {
   grid-column: 1 / -1;
+}
+
+:where(.appScope) :global(.admin-account-details-email-row) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: end;
+  gap: 8px;
+  min-width: 0;
+}
+
+:where(.appScope) :global(.admin-account-details-email-row > .button) {
+  box-sizing: border-box;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+:where(.appScope) :global(.admin-account-verification-note) {
+  margin: 0;
 }
 
 :where(.appScope) :global(.admin-account-details-form-actions) {
@@ -383,6 +403,15 @@
 
   :where(.appScope) :global(.admin-account-details-form) {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  :where(.appScope) :global(.admin-account-details-email-row) {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  :where(.appScope) :global(.admin-account-details-email-row > .button) {
+    justify-self: start;
   }
 }
 

@@ -1,7 +1,6 @@
 import "server-only";
 
 import { consumerRoleActions } from "../consumer-policy";
-import { emailIdentityKey, sameEmailIdentity } from "../email-identity";
 import {
   type MembershipRecord,
   newMembershipId,
@@ -13,6 +12,7 @@ import {
   type SubjectId,
   type SubjectRecord,
 } from "../domain";
+import { emailIdentityKey, sameEmailIdentity } from "../email-identity";
 import { authMutationQueue } from "../mutation-queue";
 import { createRoleMembershipRecord } from "./membership-record";
 import { loadApprovedOrganizationUnlocked, loadRecord, loadSubjectByEmailUnlocked, loadSubjectUnlocked, persistRecord, store } from "./persistence";

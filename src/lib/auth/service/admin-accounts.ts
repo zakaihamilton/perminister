@@ -1,7 +1,6 @@
 import "server-only";
 
 import { withOrganizationMutationLock } from "../coordination";
-import { emailIdentityKey } from "../email-identity";
 import {
   type ApiKeyRecord,
   assertOpaqueId,
@@ -10,6 +9,7 @@ import {
   type SubjectId,
   type SubjectRecord,
 } from "../domain";
+import { emailIdentityKey } from "../email-identity";
 import { authMutationQueue } from "../mutation-queue";
 import { type AuditEntry, auditEntriesForEvents } from "./activity-formatting";
 import {

@@ -85,6 +85,36 @@ function jsonResponse(description: string, schemaRef: string) {
   };
 }
 
+function consumerProductReadOperation(
+  operationId: string,
+  summary: string,
+  responseDescription: string,
+  errorStatus: "401" | "403",
+) {
+  return {
+    operationId,
+    summary,
+    tags: ["Consumer Members"],
+    security: CONSUMER_AND_BEARER_SECURITY,
+    parameters: [
+      TRACE_ID_PARAM_REF,
+      {
+        name: "organizationId",
+        in: "query",
+        required: true,
+        schema: { type: "string", format: "uuid" },
+      },
+    ],
+    responses: {
+      "200": jsonResponse(
+        responseDescription,
+        "#/components/schemas/GenericJsonObject",
+      ),
+      [errorStatus]: ERROR_RESPONSE,
+    },
+  };
+}
+
 function pathParam(name: string, description: string) {
   return {
     name,
@@ -517,20 +547,12 @@ export function buildOpenApiSpec(): OpenApiDocument {
         },
       },
       "/api/auth/consumer/product-members": {
-        get: {
-          operationId: "listConsumerProductMembers",
-          summary: "List active product members and pending invitations",
-          tags: ["Consumer Members"],
-          security: CONSUMER_AND_BEARER_SECURITY,
-          parameters: [
-            TRACE_ID_PARAM_REF,
-            { name: "organizationId", in: "query", required: true, schema: { type: "string", format: "uuid" } },
-          ],
-          responses: {
-            "200": jsonResponse("Product roster and supported product roles", "#/components/schemas/GenericJsonObject"),
-            "403": ERROR_RESPONSE,
-          },
-        },
+        get: consumerProductReadOperation(
+          "listConsumerProductMembers",
+          "List active product members and pending invitations",
+          "Product roster and supported product roles",
+          "403",
+        ),
         post: {
           operationId: "addConsumerProductMember",
           summary: "Add an existing account or invite a product member",
@@ -546,20 +568,12 @@ export function buildOpenApiSpec(): OpenApiDocument {
         },
       },
       "/api/auth/consumer/product-members/access": {
-        get: {
-          operationId: "getConsumerProductManagementAccess",
-          summary: "Check the signed-in subject's product Owner/Admin level",
-          tags: ["Consumer Members"],
-          security: CONSUMER_AND_BEARER_SECURITY,
-          parameters: [
-            TRACE_ID_PARAM_REF,
-            { name: "organizationId", in: "query", required: true, schema: { type: "string", format: "uuid" } },
-          ],
-          responses: {
-            "200": jsonResponse("Product management access", "#/components/schemas/GenericJsonObject"),
-            "401": ERROR_RESPONSE,
-          },
-        },
+        get: consumerProductReadOperation(
+          "getConsumerProductManagementAccess",
+          "Check the signed-in subject's product Owner/Admin level",
+          "Product management access",
+          "401",
+        ),
       },
       "/api/auth/consumer/product-members/{subjectId}": {
         patch: {

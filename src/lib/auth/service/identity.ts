@@ -12,8 +12,8 @@ import {
   type SubjectId,
   type SubjectRecord,
 } from "../domain";
-import { processLocalLoginThrottle } from "../login-throttle";
 import { sameEmailIdentity } from "../email-identity";
+import { processLocalLoginThrottle } from "../login-throttle";
 import { authMutationQueue } from "../mutation-queue";
 import { withRequestPerformanceSpan } from "../performance";
 import { rehashAfterLogin } from "./core";

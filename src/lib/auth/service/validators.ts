@@ -2,7 +2,6 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import type { ProductAccessRole } from "../access-roles";
-import { emailIdentityKey } from "../email-identity";
 import {
   type AuthEvent,
   assertOpaqueId,
@@ -16,6 +15,7 @@ import {
   type ResourceScope,
   type SubjectRecord,
 } from "../domain";
+import { emailIdentityKey } from "../email-identity";
 
 const PERSON_NAME_MAX_LENGTH = 80;
 

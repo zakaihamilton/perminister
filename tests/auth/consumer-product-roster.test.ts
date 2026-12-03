@@ -88,8 +88,8 @@ describe("consumer product roster API", () => {
     mocks.listProductMembers.mockResolvedValue([
       {
         membership: {
-          organizationId,
           subjectId,
+          organizationId,
           role: "admin",
           permissionGrants: [
             {

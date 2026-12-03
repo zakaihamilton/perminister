@@ -273,7 +273,8 @@ Perminister platform operator configures email delivery and link routing.
 
 Member management requests use the client ID and secret headers plus the acting user's current
 consumer session bearer token. The session must belong to that client and its configured product.
-Perminister checks the actor's active grant on the requested resource for every operation.
+Perminister checks that the actor is active and has an active member-management grant on the requested
+resource for every operation. The actor's email does not need to be verified when this grant exists.
 
 Members can be managed in workspace or project scopes. `viewer` grants the scope's read action;
 project scopes also support `editor` (read and write) and `admin` (read, write, and member
@@ -317,15 +318,15 @@ Perminister product-management role, and the product's available catalog roles. 
 member or invitation is the product-published catalog role, separate from the product-management
 role.
 
-| Method   | Route                                                     | Purpose                                                    |
-| -------- | --------------------------------------------------------- | ---------------------------------------------------------- |
-| `GET`    | `/api/auth/consumer/product-members?organizationId=<ID>`  | List product members and pending invitations               |
-| `POST`   | `/api/auth/consumer/product-members`                      | Add a verified account or invite an email address          |
-| `GET`    | `/api/auth/consumer/product-members/access?organizationId=<ID>` | Check whether the signed-in subject is product Owner/Admin |
-| `PATCH`  | `/api/auth/consumer/product-members/{subjectId}`           | Change a member's published product catalog role           |
-| `DELETE` | `/api/auth/consumer/product-members/{subjectId}?organizationId=<ID>` | Remove product membership and revoke its grants             |
-| `PATCH`  | `/api/auth/consumer/product-invitations/{invitationId}`    | Change a pending invitation's catalog role                 |
-| `DELETE` | `/api/auth/consumer/product-invitations/{invitationId}?organizationId=<ID>` | Cancel a pending product invitation                         |
+| Method   | Route                                                                       | Purpose                                                    |
+| -------- | --------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `GET`    | `/api/auth/consumer/product-members?organizationId=<ID>`                    | List product members and pending invitations               |
+| `POST`   | `/api/auth/consumer/product-members`                                        | Add a verified account or invite an email address          |
+| `GET`    | `/api/auth/consumer/product-members/access?organizationId=<ID>`             | Check whether the signed-in subject is product Owner/Admin |
+| `PATCH`  | `/api/auth/consumer/product-members/{subjectId}`                            | Change a member's published product catalog role           |
+| `DELETE` | `/api/auth/consumer/product-members/{subjectId}?organizationId=<ID>`        | Remove product membership and revoke its grants            |
+| `PATCH`  | `/api/auth/consumer/product-invitations/{invitationId}`                     | Change a pending invitation's catalog role                 |
+| `DELETE` | `/api/auth/consumer/product-invitations/{invitationId}?organizationId=<ID>` | Cancel a pending product invitation                        |
 
 For System Concepts, `POST` accepts `organizationId`, `email`, and `accessRoleId`. It adds an
 active, verified account immediately without sending email, or creates and emails a product

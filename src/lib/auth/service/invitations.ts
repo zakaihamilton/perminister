@@ -3,7 +3,6 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import type { ProductAccessRole } from "../access-roles";
 import { withOrganizationMutationLock } from "../coordination";
-import { sameEmailIdentity } from "../email-identity";
 import {
   assertOpaqueId,
   type MembershipRecord,
@@ -17,8 +16,8 @@ import {
   type ResourceScope,
   type SubjectId,
 } from "../domain";
+import { sameEmailIdentity } from "../email-identity";
 import { authMutationQueue } from "../mutation-queue";
-import { isSystemConceptsProductRole, SYSTEM_CONCEPTS_PRODUCT_ID } from "../system-concepts-roles";
 import { requireProductRoleUnlocked } from "./core";
 import { equalHex, hashHex } from "./passwords";
 import {
@@ -33,7 +32,8 @@ import {
   requireOrganizationRoleUnlocked,
   store,
 } from "./persistence";
-import { accessRoleSnapshot, canonicalEmail, validateActions, validateScope } from "./validators";
+import { resolveConsumerProductRole } from "./product-roles";
+import { accessRoleSnapshot, canonicalEmail, validateScope } from "./validators";
 
 const ORGANIZATION_INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -271,7 +271,7 @@ export async function createProductInvitation(
       const product = await store().readProduct(organizationId, productId);
       if (!product) throw new Error("Product not found.");
       const accessRoleId = accessRoleIdInput?.trim();
-      if (accessRoleId) productRoleForInvitation(product, accessRoleId, productId);
+      if (accessRoleId) resolveConsumerProductRole(product, accessRoleId, productId);
       const target = await loadSubjectByEmailUnlocked(email);
       if (target) {
         const existing = await store().readOrganizationMembership(
@@ -326,25 +326,28 @@ export async function createProductInvitation(
   );
 }
 
-function productRoleForInvitation(product: ProductRecord, accessRoleId: string, productId: string) {
-  if (!/^role-[0-9a-f]{32}$/.test(accessRoleId)) {
-    throw new Error("Choose a valid product access role.");
-  }
-  const role = product.accessRoles?.find((item) => item.id === accessRoleId);
-  if (!role) throw new Error("Choose an access role configured for this product.");
-  if (role.deprecated) {
-    throw new Error("This product permission set has been retired and cannot be assigned.");
-  }
-  if (role.scopeKinds && !role.scopeKinds.includes("product")) {
-    throw new Error("Choose a permission set that supports product access.");
-  }
+async function productInvitationForMutation(
+  actorId: SubjectId,
+  organizationId: string,
+  productId: string,
+  invitationId: string,
+) {
+  assertOpaqueId(invitationId);
+  const actor = await requireProductRoleUnlocked(
+    actorId,
+    organizationId,
+    productId,
+    ["owner", "admin"],
+  );
+  const current = await loadRecord("organization-invitation", invitationId);
   if (
-    productId === SYSTEM_CONCEPTS_PRODUCT_ID &&
-    !isSystemConceptsProductRole(product.accessRoles, accessRoleId, productId)
+    !current ||
+    current.record.organizationId !== organizationId ||
+    current.record.productId !== productId
   ) {
-    throw new Error("Choose a supported System Concepts product role.");
+    throw new Error("Invitation not found.");
   }
-  return { role, actions: validateActions(role.actions) };
+  return { actor, current };
 }
 
 export async function updateProductInvitationAccessRole(
@@ -354,21 +357,16 @@ export async function updateProductInvitationAccessRole(
   invitationId: string,
   accessRoleId: string,
 ): Promise<void> {
-  assertOpaqueId(invitationId);
   await authMutationQueue.run(() =>
     withOrganizationMutationLock(organizationId, async () => {
-      const actor = await requireProductRoleUnlocked(actorId, organizationId, productId, [
-        "owner",
-        "admin",
-      ]);
-      const [current, product] = await Promise.all([
-        loadRecord("organization-invitation", invitationId),
-        store().readProduct(organizationId, productId),
-      ]);
+      const { actor, current } = await productInvitationForMutation(
+        actorId,
+        organizationId,
+        productId,
+        invitationId,
+      );
+      const product = await store().readProduct(organizationId, productId);
       if (
-        !current ||
-        current.record.organizationId !== organizationId ||
-        current.record.productId !== productId ||
         current.record.consumedAt ||
         current.record.revokedAt ||
         Date.parse(current.record.expiresAt) <= Date.now()
@@ -376,7 +374,7 @@ export async function updateProductInvitationAccessRole(
         throw new Error("Invitation not found.");
       }
       if (!product) throw new Error("Product not found.");
-      const { role } = productRoleForInvitation(product, accessRoleId, productId);
+      const { role } = resolveConsumerProductRole(product, accessRoleId, productId);
       if (current.record.accessRoleId === role.id) return;
       await persistRecord(
         { ...current.record, accessRoleId: role.id },
@@ -494,21 +492,14 @@ export async function revokeProductInvitation(
   productId: string,
   invitationId: string,
 ): Promise<void> {
-  assertOpaqueId(invitationId);
   await authMutationQueue.run(() =>
     withOrganizationMutationLock(organizationId, async () => {
-      const actor = await requireProductRoleUnlocked(actorId, organizationId, productId, [
-        "owner",
-        "admin",
-      ]);
-      const current = await loadRecord("organization-invitation", invitationId);
-      if (
-        !current ||
-        current.record.organizationId !== organizationId ||
-        current.record.productId !== productId
-      ) {
-        throw new Error("Invitation not found.");
-      }
+      const { actor, current } = await productInvitationForMutation(
+        actorId,
+        organizationId,
+        productId,
+        invitationId,
+      );
       if (current.record.consumedAt || current.record.revokedAt) return;
       await persistRecord(
         { ...current.record, revokedAt: new Date().toISOString() },
@@ -574,7 +565,7 @@ export async function acceptOrganizationInvitation(
 			}
 			const now = new Date().toISOString();
 			const appRole = current.record.accessRoleId
-				? productRoleForInvitation(product!, current.record.accessRoleId, current.record.productId)
+				? resolveConsumerProductRole(product!, current.record.accessRoleId, current.record.productId)
 				: null;
 			const needsActivation = !existing || existing.status !== "active";
 			let membership: OrganizationMembershipRecord = existing

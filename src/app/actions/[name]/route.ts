@@ -30,6 +30,7 @@ import {
   repairSystemConceptsProductAccessAction,
   requestPasswordRecoveryAction,
   requestVerificationAction,
+  resendAccountEmailVerificationAction,
   resendOrganizationInvitationAction,
   resetPasswordAction,
   restoreOrganizationProductAction,
@@ -99,6 +100,8 @@ const actions: Record<string, StableAction> = {
   inviteOrganizationMemberAction,
   inviteProductMemberAction,
   lookupProductWebsiteAction: (formData) => lookupProductWebsiteAction({}, formData),
+  markAccountEmailVerifiedAction,
+  resendAccountEmailVerificationAction,
   moveProductAction: movePrivateProductAction,
   registerAction,
   removeOrganizationMemberAction,
@@ -122,7 +125,6 @@ const actions: Record<string, StableAction> = {
     formData.has("sourceOrganizationId")
       ? transferOwnedPublicProductAction(formData)
       : transferPublicProductAction(formData),
-  markAccountEmailVerifiedAction,
   updateAccountDetailsAction,
   updateAccountProfileAction,
   updateAccountStatusAction,

@@ -3,6 +3,7 @@ import "server-only";
 export {
   deleteAccountAction,
   markAccountEmailVerifiedAction,
+  resendAccountEmailVerificationAction,
   retireLegacyAccessAction,
   revokeSessionAction,
   updateAccountDetailsAction,

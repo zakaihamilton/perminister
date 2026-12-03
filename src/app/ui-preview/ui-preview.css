@@ -1,0 +1,3 @@
+html[data-theme="dark"] .ui-preview-toolbar .ui-preview-toolbar__title {
+  color: var(--ui-preview-text);
+}

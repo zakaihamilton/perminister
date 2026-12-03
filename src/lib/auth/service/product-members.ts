@@ -14,7 +14,7 @@ import {
   type SubjectId,
 } from "../domain";
 import { authMutationQueue } from "../mutation-queue";
-import { isSystemConceptsProductRole, SYSTEM_CONCEPTS_PRODUCT_ID } from "../system-concepts-roles";
+import { SYSTEM_CONCEPTS_PRODUCT_ID } from "../system-concepts-roles";
 import { requireProductRoleUnlocked } from "./core";
 import {
   appendRecordActivityEvent,
@@ -26,12 +26,12 @@ import {
   requireOrganizationRoleUnlocked,
   store,
 } from "./persistence";
+import { resolveConsumerProductRole } from "./product-roles";
 import type { ProductMemberView } from "./products";
 import {
   accessRoleSnapshot,
   canonicalEmail,
   isEmailVerifiedOrExemptForProduct,
-  validateActions,
   validateScope,
 } from "./validators";
 
@@ -68,9 +68,8 @@ function hasSystemConceptsAdminGrant(membership: OrganizationMembershipRecord): 
 }
 
 /**
- * Repairs System Concepts grant scopes left cross-bound by the legacy product merge.
- * A disabled product owner is restored only when the matching legacy tombstone and merge
- * activity record prove that this merge disabled the canonical membership.
+ * Repairs scopes left cross-bound by the legacy product merge. A disabled product owner is
+ * restored only when its legacy tombstone and merge activity record match this account.
  */
 export async function repairSystemConceptsProductAccess(
   actorId: SubjectId,
@@ -163,12 +162,7 @@ export async function repairSystemConceptsProductAccess(
 
           if (!grantChanged) return grant;
           membershipChanged = true;
-          return {
-            ...grant,
-            scope: grantScope.scope,
-            grants: permissions,
-            updatedAt: now,
-          };
+          return { ...grant, scope: grantScope.scope, grants: permissions, updatedAt: now };
         });
 
         if (!membershipChanged) continue;
@@ -206,7 +200,7 @@ export async function repairSystemConceptsProductAccess(
           update.next,
           "product.systemconcepts-access-repaired",
           { kind: "subject", subjectId: actorId },
-          { repairedScopes: repairedScopes },
+          { repairedScopes },
         );
       }
 
@@ -417,15 +411,11 @@ export async function addExistingProductMemberByEmail(
       if (product.archivedAt || product.deletionStartedAt || product.deletedAt) {
         throw new Error("This product is archived. Restore it before making changes.");
       }
-      const role = product.accessRoles?.find((item) => item.id === accessRoleId);
-      if (!role) throw new Error("Choose an access role configured for this product.");
-      if (role.deprecated) {
-        throw new Error("This product permission set has been retired and cannot be assigned.");
-      }
-      if (role.scopeKinds && !role.scopeKinds.includes("product")) {
-        throw new Error("Choose a permission set that supports product access.");
-      }
-      const actions = validateActions(role.actions);
+      const { role, actions } = resolveConsumerProductRole(
+        product,
+        accessRoleId,
+        scope.productId,
+      );
       const target = await loadSubjectByEmailUnlocked(email);
       if (
         !target ||
@@ -472,18 +462,13 @@ export async function addExistingProductMemberByEmail(
       const actor = { kind: "subject" as const, subjectId: actorMembership.subjectId };
       const grantExists = activeProductGrants.length > 0;
       if (!grantExists) {
-        const permissionGrant: MembershipRecord = {
-          kind: "membership",
-          schemaVersion: 1,
-          membershipId: newMembershipId(),
-          subjectId: target.subjectId,
+        const permissionGrant = createProductPermissionGrant(
+          target.subjectId,
           scope,
-          grants: [{ scope, actions }],
-          accessRole: accessRoleSnapshot(role),
-          status: "active",
-          createdAt: now,
-          updatedAt: now,
-        };
+          role,
+          actions,
+          now,
+        );
         if (productMembership) {
           await persistRecord(permissionGrant, "permission.granted", actor, {
             accessRoleName: role.name,
@@ -548,30 +533,25 @@ export async function addExistingProductMemberByEmail(
   );
 }
 
-function resolveConsumerProductRole(
-  product: { accessRoles?: ProductAccessRole[] },
-  accessRoleIdInput: string,
-  productId: string,
-): { role: ProductAccessRole; actions: string[] } {
-  const accessRoleId = accessRoleIdInput.trim();
-  if (!/^role-[0-9a-f]{32}$/.test(accessRoleId)) {
-    throw new Error("Choose a valid product access role.");
-  }
-  const role = product.accessRoles?.find((item) => item.id === accessRoleId);
-  if (!role) throw new Error("Choose an access role configured for this product.");
-  if (role.deprecated) {
-    throw new Error("This product permission set has been retired and cannot be assigned.");
-  }
-  if (role.scopeKinds && !role.scopeKinds.includes("product")) {
-    throw new Error("Choose a permission set that supports product access.");
-  }
-  if (
-    productId === SYSTEM_CONCEPTS_PRODUCT_ID &&
-    !isSystemConceptsProductRole(product.accessRoles, accessRoleId, productId)
-  ) {
-    throw new Error("Choose a supported System Concepts product role.");
-  }
-  return { role, actions: validateActions(role.actions) };
+function createProductPermissionGrant(
+  subjectId: SubjectId,
+  scope: MembershipRecord["scope"],
+  role: ProductAccessRole,
+  actions: string[],
+  now: string,
+): MembershipRecord {
+  return {
+    kind: "membership",
+    schemaVersion: 1,
+    membershipId: newMembershipId(),
+    subjectId,
+    scope,
+    grants: [{ scope, actions }],
+    accessRole: accessRoleSnapshot(role),
+    status: "active",
+    createdAt: now,
+    updatedAt: now,
+  };
 }
 
 async function applyProductRoleToMembershipUnlocked(
@@ -733,18 +713,13 @@ export async function assignProductRoleToExistingAccount(
       }
 
       const now = new Date().toISOString();
-      const permissionGrant: MembershipRecord = {
-        kind: "membership",
-        schemaVersion: 1,
-        membershipId: newMembershipId(),
-        subjectId: target.subjectId,
+      const permissionGrant = createProductPermissionGrant(
+        target.subjectId,
         scope,
-        grants: [{ scope, actions }],
-        accessRole: accessRoleSnapshot(role),
-        status: "active",
-        createdAt: now,
-        updatedAt: now,
-      };
+        role,
+        actions,
+        now,
+      );
       const membership: OrganizationMembershipRecord = {
         kind: "organization-membership",
         schemaVersion: 1,

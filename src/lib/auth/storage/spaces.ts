@@ -2,7 +2,6 @@ import "server-only";
 
 import { createHmac } from "node:crypto";
 import type { S3Client } from "@aws-sdk/client-s3";
-import { emailIdentityKey } from "../email-identity";
 import { mapWithConcurrency } from "../concurrency";
 import type {
   ApiKeyRecord,
@@ -17,6 +16,7 @@ import type {
   SubjectRecord,
 } from "../domain";
 import { assertOpaqueId, authRecordId } from "../domain";
+import { emailIdentityKey } from "../email-identity";
 import { SpacesEventStore } from "./event-store";
 import {
   assertNoPlaintextSecrets,
@@ -36,15 +36,15 @@ import {
   type VersionedRecord,
   wrapRecord,
 } from "./keys-and-validation";
-import { SpacesRateLimitStore } from "./rate-limit-store";
 import type { AuthObjectClient } from "./object-client";
 import { storageBackendFromEnv } from "./object-client";
+import { createPostgresJsonObjectClientFromEnv } from "./postgres-client";
+import { SpacesRateLimitStore } from "./rate-limit-store";
 import {
   createS3CompatibleClientConfigFromEnv,
   createSpacesClientConfigFromEnv,
   SpacesS3Client,
 } from "./s3-client";
-import { createPostgresJsonObjectClientFromEnv } from "./postgres-client";
 
 export type { VersionedRecord };
 
