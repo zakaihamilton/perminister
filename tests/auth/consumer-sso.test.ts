@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CONSUMER_OIDC_SCOPE,
+  consumerAuthorizationErrorCallback,
   consumerAuthorizationQuery,
   legacyConsumerAuthorizationEnabled,
   parseConsumerAuthorizationRequest,
@@ -74,6 +75,59 @@ describe("consumer OIDC authorization requests", () => {
       prompt: null,
       codeChallenge: "c".repeat(43),
     });
+  });
+
+  it("matches an opted-in callback wildcard to one leftmost preview label", async () => {
+    const { normalizeOAuthRedirectUri } = await import("../../src/lib/auth/oauth-uris");
+    const wildcardClient = {
+      ...client,
+      redirectUris: ["https://*.preview.example.com/auth/perminister/callback"],
+    };
+    const params = request({
+      redirect_uri: "https://pr-42.preview.example.com/auth/perminister/callback",
+    });
+    expect(normalizeOAuthRedirectUri(wildcardClient.redirectUris[0])).toBe(
+      "https://*.preview.example.com/auth/perminister/callback",
+    );
+    const authorization = parseConsumerAuthorizationRequest(params, wildcardClient);
+    expect(authorization?.redirectUri).toBe(
+      "https://pr-42.preview.example.com/auth/perminister/callback",
+    );
+    expect(
+      parseConsumerAuthorizationRequest(
+        request({ redirect_uri: "https://feature-branch.preview.example.com/auth/perminister/callback" }),
+        wildcardClient,
+      )?.redirectUri,
+    ).toBe("https://feature-branch.preview.example.com/auth/perminister/callback");
+    expect(consumerAuthorizationErrorCallback(authorization!, "access_denied")).toContain(
+      "error=access_denied",
+    );
+  });
+
+  it.each([
+    ["apex", "https://preview.example.com/auth/perminister/callback"],
+    ["nested subdomain", "https://pr-42.eu.preview.example.com/auth/perminister/callback"],
+    ["lookalike suffix", "https://pr-42.preview.example.com.attacker.test/auth/perminister/callback"],
+    ["wrong scheme", "http://pr-42.preview.example.com/auth/perminister/callback"],
+    ["wrong path", "https://pr-42.preview.example.com/other"],
+  ])("rejects wildcard callback with %s", (_label, callback) => {
+    const wildcardClient = {
+      ...client,
+      redirectUris: ["https://*.preview.example.com/auth/perminister/callback"],
+    };
+    expect(parseConsumerAuthorizationRequest(request({ redirect_uri: callback }), wildcardClient)).toBeNull();
+  });
+
+  it("keeps an exact registration exact", () => {
+    expect(parseConsumerAuthorizationRequest(request({
+      redirect_uri: "https://pr-42.postparticle.example/auth/perminister/callback",
+    }), client)).toBeNull();
+  });
+
+  it("requires HTTPS for wildcard registrations in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const { normalizeOAuthRedirectUri } = await import("../../src/lib/auth/oauth-uris");
+    expect(() => normalizeOAuthRedirectUri("http://*.preview.example.com/callback")).toThrow();
   });
 
   it.each([

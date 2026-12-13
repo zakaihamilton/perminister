@@ -84,8 +84,9 @@ Consumer authentication endpoints are called by the application backend:
 
 The product backend starts an OpenID Connect authorization-code flow at `/oauth/authorize` with
 `response_type=code`, `scope=openid profile email perminister_api`, a random `state`, a random
-`nonce`, and an S256 PKCE challenge. The callback URI must exactly match the registered app origin
-plus `/auth/perminister/callback`. Perminister asks the signed-in person to confirm, then redirects
+`nonce`, and an S256 PKCE challenge. The callback URI must exactly match a registered redirect URI,
+unless the server has explicitly enabled the preview-host wildcard described below. Perminister asks
+the signed-in person to confirm, then redirects
 back with a short-lived code and the original state. The backend checks state and exchanges the code
 at `POST /oauth/token` with HTTP Basic client authentication, the callback URI, and its original PKCE
 verifier. It validates the RS256 ID token's issuer, audience, expiry, and nonce, then stores the
@@ -115,8 +116,23 @@ legacy app-origin callback only when the client has no explicit redirect URI lis
 Remote OAuth clients can register as public PKCE clients at `POST /oauth/register` using RFC 7591
 metadata. The request accepts `redirect_uris`, an optional `client_name`, optional `scope`, and the
 authorization-code grant with the `none` token authentication method. Perminister returns a public
-`client_id` and no client secret. The registered callbacks are exact allowlist entries. Any requested
+`client_id` and no client secret. Redirect URIs are exact allowlist entries by default. Any requested
 scope is later limited by the resource profile and the user's current Perminister grants.
+
+### Opt-in preview callback hosts
+
+For controlled preview deployments, register a redirect URI with one leftmost DNS label wildcard,
+such as `https://*.preview.example.com/auth/perminister/callback`. The `*.` pattern opts that
+registration into wildcard matching and matches one label such as
+`https://pr-42.preview.example.com/auth/perminister/callback`; it does not match the apex,
+nested subdomains, lookalike suffixes, another path, or another scheme. Wildcard redirect URIs must
+use HTTPS in production. Keep this setting off when exact callback registrations are sufficient.
+
+Authorization request validation uses the same wildcard matcher before approval, cancellation, or an
+access-denied redirect. Token exchange checks that matcher too. The authorization code still records
+the concrete callback URI used for that request, so
+the token exchange must send that exact URI along with the original PKCE verifier. A different host
+that also matches the registered wildcard cannot redeem the code.
 
 The OAuth authorization-server metadata is published at
 `/.well-known/oauth-authorization-server`; OpenID Provider metadata remains at

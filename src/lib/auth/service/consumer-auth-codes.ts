@@ -11,7 +11,12 @@ import {
   type SubjectRecord,
 } from "../domain";
 import { authMutationQueue } from "../mutation-queue";
-import { normalizeOAuthUri, parseOAuthScopeList } from "../oauth-uris";
+import {
+  matchesOAuthRedirectUri,
+  normalizeOAuthRedirectUriCandidate,
+  normalizeOAuthUri,
+  parseOAuthScopeList,
+} from "../oauth-uris";
 import { withRequestPerformanceSpan } from "../performance";
 import { hasActiveConsumerProductEntitlement } from "./core";
 import { equalHex, hashHex } from "./passwords";
@@ -53,7 +58,7 @@ export async function createConsumerAuthorizationCode(
   let normalizedResource: string | null = null;
   let scopes: string[] = [];
   try {
-    normalizedRedirectUri = normalizeOAuthUri(redirectUri, "redirect URI");
+    normalizedRedirectUri = normalizeOAuthRedirectUriCandidate(redirectUri);
     if (resource) normalizedResource = normalizeOAuthUri(resource, "resource URI");
     if (scope) scopes = parseOAuthScopeList(scope);
   } catch {
@@ -107,9 +112,9 @@ export async function createConsumerAuthorizationCode(
       (oauthClientId !== consumerClientId &&
         (!registration ||
           registration.record.status !== "active" ||
-          !registration.record.redirectUris.includes(normalizedRedirectUri))) ||
+          !matchesOAuthRedirectUri(normalizedRedirectUri, registration.record.redirectUris))) ||
       (!allowedRedirectUris.length && oauthClientId === consumerClientId) ||
-      (oauthClientId === consumerClientId && !allowedRedirectUris.includes(normalizedRedirectUri)) ||
+      (oauthClientId === consumerClientId && !matchesOAuthRedirectUri(normalizedRedirectUri, allowedRedirectUris)) ||
       (normalizedResource && !profile.resourceUris?.includes(normalizedResource)) ||
       (!normalizedResource && profile.resourceUris?.length) ||
       (oauthRequest &&
@@ -195,7 +200,7 @@ export async function exchangeConsumerAuthorizationCode(
   let normalizedRedirectUri: string | null = null;
   let normalizedResource: string | null = null;
   try {
-    if (redirectUri) normalizedRedirectUri = normalizeOAuthUri(redirectUri, "redirect URI");
+    if (redirectUri) normalizedRedirectUri = normalizeOAuthRedirectUriCandidate(redirectUri);
     if (resource) normalizedResource = normalizeOAuthUri(resource, "resource URI");
   } catch {
     throw new InvalidConsumerAuthorizationCodeError();
@@ -240,7 +245,7 @@ export async function exchangeConsumerAuthorizationCode(
       (needsRedirectBinding &&
         (!normalizedRedirectUri ||
           normalizedRedirectUri !== codeRecord.redirectUri ||
-          !oauthRedirectUris.includes(normalizedRedirectUri))) ||
+          !matchesOAuthRedirectUri(normalizedRedirectUri, oauthRedirectUris))) ||
       (!needsRedirectBinding &&
         normalizedRedirectUri &&
         normalizedRedirectUri !== codeRecord.redirectUri) ||
@@ -252,7 +257,7 @@ export async function exchangeConsumerAuthorizationCode(
       (boundOAuthClientId !== codeRecord.consumerClientId &&
         (!registration ||
           registration.record.status !== "active" ||
-          !registration.record.redirectUris.includes(codeRecord.redirectUri))) ||
+          !matchesOAuthRedirectUri(codeRecord.redirectUri, registration.record.redirectUris))) ||
       codeRecord.consumedAt ||
       Date.parse(codeRecord.expiresAt) <= Date.now() ||
       !equalHex(codeRecord.codeDigestHex, hashHex(code))
