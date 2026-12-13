@@ -11,3 +11,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## UI/UX preview workflow
 
 For UI/UX review or fixes, read `docs/ui-preview.md`, start the local preview with `WATCHPACK_POLLING=true pnpm dev:preview`, and open `/ui-preview` in a browser. Use its screen and scenario controls to inspect the relevant production components with synthetic data; exercise the affected interactions and relevant viewport sizes before and after changes. Preview coverage is incomplete: consult the documented screen list and use another safe local fixture or existing test setup when a page or state is missing. Preview data and blocked actions do not validate authentication, persistence, or integration behavior.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
