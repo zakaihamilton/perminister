@@ -16,7 +16,12 @@ import {
   type SubjectId,
 } from "../domain";
 import { authMutationQueue } from "../mutation-queue";
-import { normalizeOAuthUri, normalizeOAuthUriList, parseOAuthScopeList } from "../oauth-uris";
+import {
+  normalizeOAuthRedirectUriList,
+  normalizeOAuthUri,
+  normalizeOAuthUriList,
+  parseOAuthScopeList,
+} from "../oauth-uris";
 import type { VersionedRecord } from "../storage/spaces";
 import { requireProductRoleUnlocked } from "./core";
 import { hashHex } from "./passwords";
@@ -207,7 +212,7 @@ function validateConsumerClientOptions(_productId: string, options: CreateConsum
   if (typeof options.selfRegistrationEnabled !== "boolean") {
     throw new Error("Choose whether self-registration is enabled.");
   }
-  const redirectUris = normalizeOAuthUriList(options.redirectUris ?? [], "redirect URIs");
+  const redirectUris = normalizeOAuthRedirectUriList(options.redirectUris ?? [], "redirect URIs");
   const resourceUris = normalizeOAuthUriList(options.resourceUris ?? [], "resource URIs");
   const oauthScopes = parseOAuthScopeList((options.oauthScopes ?? []).join(" "));
   if ((resourceUris.length === 0) !== (oauthScopes.length === 0)) {
@@ -338,7 +343,7 @@ export async function registerOAuthClient(
   if (clientName.length > 80 || /[\u0000-\u001f\u007f]/.test(clientName)) {
     throw new Error("Enter a client name up to 80 characters.");
   }
-  const redirectUris = normalizeOAuthUriList(redirectUrisInput, "redirect URIs");
+  const redirectUris = normalizeOAuthRedirectUriList(redirectUrisInput, "redirect URIs");
   if (!redirectUris.length) throw new Error("Register at least one redirect URI.");
   const scopes = scopesInput ? parseOAuthScopeList(scopesInput.join(" ")) : [];
   const now = new Date().toISOString();

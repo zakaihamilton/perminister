@@ -1,5 +1,9 @@
 import type { ConsumerClientId, ConsumerClientRecord } from "./domain";
-import { normalizeOAuthUri } from "./oauth-uris";
+import {
+  matchesOAuthRedirectUri,
+  normalizeOAuthRedirectUriCandidate,
+  normalizeOAuthUri,
+} from "./oauth-uris";
 import type { ConsumerOAuthAuthorizationClient } from "./service";
 
 export const CONSUMER_SSO_CALLBACK_PATH = "/auth/perminister/callback";
@@ -122,7 +126,7 @@ export function parseConsumerAuthorizationRequest(
   let normalizedRedirectUri: string;
   let normalizedResource: string | null = null;
   try {
-    normalizedRedirectUri = normalizeOAuthUri(redirectUri, "redirect URI");
+    normalizedRedirectUri = normalizeOAuthRedirectUriCandidate(redirectUri);
     if (resource) normalizedResource = normalizeOAuthUri(resource, "resource URI");
   } catch {
     return null;
@@ -150,7 +154,7 @@ export function parseConsumerAuthorizationRequest(
   if (
     !resolvedClient ||
     resolvedClient.profile.status !== "active" ||
-    !expectedRedirectUris.includes(normalizedRedirectUri) ||
+    !matchesOAuthRedirectUri(normalizedRedirectUri, expectedRedirectUris) ||
     (resolvedClient.oauthClientType === "confidential" &&
       resolvedClient.profile.resourceUris?.length &&
       !normalizedResource) ||
