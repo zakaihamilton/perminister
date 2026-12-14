@@ -8,7 +8,14 @@ import {
 import { safeDashboardReturnPath } from "@/lib/auth/http";
 import { FEDERATED_OIDC_CALLBACK_PATH } from "@/lib/auth/federated-oidc";
 import { getOAuthAuthorizationClient } from "@/lib/auth/service";
+import { refreshedSessionActivityCookie } from "@/lib/auth/session-cookies";
 import { lastValidForwardedIp } from "@/lib/client-ip";
+import {
+  buildContentSecurityPolicy,
+  CONTENT_SECURITY_POLICY_HEADER,
+  CSP_NONCE_HEADER,
+  generateCspNonce,
+} from "@/lib/csp";
 import { currentDeploymentId, currentWriterRevision } from "@/lib/deployment";
 import {
   getConfiguredWriteProxySecret,
@@ -47,9 +54,6 @@ const CLIENT_IP_HEADERS = [
 ];
 const HEALTH_PATHS = new Set(["/api/health", "/api/ready", "/api/live"]);
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
-const CONTENT_SECURITY_POLICY_HEADER = "Content-Security-Policy";
-const BASE_CONTENT_SECURITY_POLICY =
-  "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'";
 
 function errorResponse(status: number, error: string, extraHeaders?: HeadersInit): Response {
   return Response.json({ error }, { status, headers: { ...NO_STORE_HEADERS, ...extraHeaders } });
@@ -63,10 +67,44 @@ function isWriterRuntime(): boolean {
   );
 }
 
-function nextWithSanitizedRequestHeaders(request: NextRequest): NextResponse {
+function isHttpsRequest(request: NextRequest): boolean {
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  if (forwardedProto === "https") return true;
+  if (forwardedProto === "http") return false;
+  return request.nextUrl.protocol === "https:";
+}
+
+function nextWithSanitizedRequestHeaders(
+  request: NextRequest,
+  options?: { formActionTarget?: string | null },
+): NextResponse {
   const headers = new Headers(request.headers);
   for (const name of INTERNAL_PROXY_HEADERS) headers.delete(name);
-  return NextResponse.next({ request: { headers } });
+  headers.delete(CSP_NONCE_HEADER);
+  headers.delete(CONTENT_SECURITY_POLICY_HEADER);
+
+  const nonce = generateCspNonce();
+  const contentSecurityPolicy = buildContentSecurityPolicy({
+    nonce,
+    pathname: request.nextUrl.pathname,
+    formActionTarget: options?.formActionTarget,
+    isHttps: isHttpsRequest(request),
+  });
+  headers.set(CSP_NONCE_HEADER, nonce);
+  headers.set(CONTENT_SECURITY_POLICY_HEADER, contentSecurityPolicy);
+
+  const response = NextResponse.next({ request: { headers } });
+  response.headers.set(CONTENT_SECURITY_POLICY_HEADER, contentSecurityPolicy);
+
+  const refreshedActivity = refreshedSessionActivityCookie(request.cookies);
+  if (refreshedActivity) {
+    response.cookies.set(
+      refreshedActivity.name,
+      refreshedActivity.value,
+      refreshedActivity.options,
+    );
+  }
+  return response;
 }
 
 async function readFormReturnTo(request: NextRequest): Promise<string | null | undefined> {
@@ -148,7 +186,9 @@ function isReadMethod(method: string): boolean {
   return method === "GET" || method === "HEAD";
 }
 
-async function consumerAuthorizationPolicy(request: NextRequest): Promise<string | null> {
+async function consumerAuthorizationFormActionTarget(
+  request: NextRequest,
+): Promise<string | null> {
   if (request.nextUrl.pathname !== "/oauth/authorize" || request.method !== "GET") {
     return null;
   }
@@ -164,7 +204,7 @@ async function consumerAuthorizationPolicy(request: NextRequest): Promise<string
   if (!authorization) return null;
 
   const callback = new URL(authorization.redirectUri);
-  return `${BASE_CONTENT_SECURITY_POLICY} ${callback.origin}${callback.pathname}`;
+  return `${callback.origin}${callback.pathname}`;
 }
 
 function removeHopByHopHeaders(headers: Headers): void {
@@ -290,6 +330,7 @@ function writerRequest(request: NextRequest): Response {
 
   const headers = new Headers(request.headers);
   headers.delete(WRITE_PROXY_SECRET_HEADER);
+  headers.delete(CSP_NONCE_HEADER);
   return NextResponse.next({ request: { headers } });
 }
 
@@ -361,14 +402,11 @@ async function proxyWrite(request: NextRequest, method = request.method): Promis
 
 export async function proxy(request: NextRequest): Promise<Response> {
   if (process.env.PERMINISTER_DEPLOYMENT_PROFILE === "self-hosted") {
-    const response = nextWithSanitizedRequestHeaders(request);
-    if (request.nextUrl.pathname === "/oauth/authorize" && request.method === "GET") {
-      const contentSecurityPolicy = await consumerAuthorizationPolicy(request);
-      if (contentSecurityPolicy) {
-        response.headers.set(CONTENT_SECURITY_POLICY_HEADER, contentSecurityPolicy);
-      }
-    }
-    return response;
+    const formActionTarget =
+      request.nextUrl.pathname === "/oauth/authorize" && request.method === "GET"
+        ? await consumerAuthorizationFormActionTarget(request)
+        : null;
+    return nextWithSanitizedRequestHeaders(request, { formActionTarget });
   }
 
   if (
@@ -392,12 +430,8 @@ export async function proxy(request: NextRequest): Promise<Response> {
       return proxyWrite(request, "GET");
     }
 
-    const response = nextWithSanitizedRequestHeaders(request);
-    const contentSecurityPolicy = await consumerAuthorizationPolicy(request);
-    if (contentSecurityPolicy) {
-      response.headers.set(CONTENT_SECURITY_POLICY_HEADER, contentSecurityPolicy);
-    }
-    return response;
+    const formActionTarget = await consumerAuthorizationFormActionTarget(request);
+    return nextWithSanitizedRequestHeaders(request, { formActionTarget });
   }
 
   const googleOAuthCallback =
@@ -442,24 +476,5 @@ export async function proxy(request: NextRequest): Promise<Response> {
 }
 
 export const config = {
-  matcher: [
-    "/ui-preview/:path*",
-    "/api/:path*",
-    "/actions/:path*",
-    "/auth/google/:path*",
-    "/auth/oidc/:path*",
-    "/oauth/authorize",
-    "/oauth/token",
-    "/oauth/register",
-    "/oauth/introspect",
-    "/accept-invitation",
-    "/dashboard/:path*",
-    "/forgot-password",
-    "/login",
-    "/login/submit",
-    "/logout/submit",
-    "/register",
-    "/reset-password",
-    "/verify-email",
-  ],
+  matcher: ["/((?!_next/static|_next/image|favicon\\.ico|icon\\.svg|robots\\.txt|sitemap\\.xml).*)"],
 };

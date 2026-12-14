@@ -299,14 +299,13 @@ export async function authenticate(
       "auth.password.verification",
       () => verifyPassword(password, subject?.passwordCredential ?? null),
     );
-    const legacyCredential =
-      productId === "sentry8"
-        ? subject?.legacyProductPasswordCredentials?.find(
-            (item) => item.productId === productId && item.source === "sentry8",
-          )?.passwordCredential ?? null
-        : null;
+    const legacyCredential = productId
+      ? (subject?.legacyProductPasswordCredentials?.find(
+          (item) => item.productId === productId,
+        )?.passwordCredential ?? null)
+      : null;
     const legacyMatched =
-      !primaryMatched && productId === "sentry8"
+      !primaryMatched && legacyCredential !== null
         ? await withRequestPerformanceSpan(
             "auth.password.legacy-product-verification",
             () => verifyPassword(password, legacyCredential),

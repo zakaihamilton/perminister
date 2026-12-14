@@ -334,4 +334,144 @@ describe("security hardening regressions", () => {
     );
     expect(response.status).toBe(413);
   });
+
+  it("enforces OAuth DCR gating, TTL expiry, and administrator revocation", async () => {
+    const route = await import("../../src/app/oauth/register/route");
+    const oidc = await import("../../src/lib/auth/oidc");
+
+    vi.stubEnv("PERMINISTER_OIDC_ISSUER", "https://www.perminister.com");
+    vi.stubEnv("PERMINISTER_DISABLE_OAUTH_DCR", "true");
+    const disabledResponse = await route.POST(
+      new Request("https://www.perminister.com/oauth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_name: "Blocked Client",
+          redirect_uris: ["https://client.example/callback"],
+        }),
+      }),
+    );
+    expect(disabledResponse.status).toBe(403);
+    expect(oidc.getOAuthAuthorizationServerMetadata()).not.toHaveProperty("registration_endpoint");
+
+    vi.stubEnv("PERMINISTER_DISABLE_OAUTH_DCR", "false");
+    vi.stubEnv("PERMINISTER_OAUTH_DCR_INITIAL_ACCESS_TOKEN", "initial-registration-secret-token");
+    const unauthorizedResponse = await route.POST(
+      new Request("https://www.perminister.com/oauth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_name: "Gated Client",
+          redirect_uris: ["https://client.example/callback"],
+        }),
+      }),
+    );
+    expect(unauthorizedResponse.status).toBe(401);
+
+    const authorizedResponse = await route.POST(
+      new Request("https://www.perminister.com/oauth/register", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer initial-registration-secret-token",
+        },
+        body: JSON.stringify({
+          client_name: "Gated Client",
+          redirect_uris: ["https://client.example/callback"],
+        }),
+      }),
+    );
+    expect(authorizedResponse.status).toBe(201);
+    const created = (await authorizedResponse.json()) as { client_id: string };
+
+    // Expired dynamic client is rejected and can be pruned by platform admin
+    const admin = await service.registerAccount("admin@perminister.example", "admin-password-12345");
+    store.seed({ ...admin, emailVerifiedAt: new Date().toISOString() });
+    vi.stubEnv("PERMINISTER_ADMIN_EMAILS", "admin@perminister.example");
+
+    const record = await service.getOAuthClientRegistration(created.client_id);
+    expect(record?.expiresAt).toBeTruthy();
+    store.seed({
+      ...record!,
+      expiresAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    seedConsumerClient(store);
+    await expect(
+      service.getOAuthAuthorizationClient(created.client_id, "https://mcp.atlas.example"),
+    ).resolves.toBeNull();
+
+    const listed = await service.listOAuthClientRegistrationsForAdministrator(admin.subjectId);
+    expect(listed.find((item) => item.oauthClientId === created.client_id)?.expired).toBe(true);
+
+    const pruned = await service.revokeExpiredOAuthClientRegistrationsForAdministrator(admin.subjectId);
+    expect(pruned.revokedCount).toBe(1);
+    const afterPrune = await service.getOAuthClientRegistration(created.client_id);
+    expect(afterPrune?.status).toBe("revoked");
+  });
+
+  it("uses __Host- session cookie in production and validates signed activity cookies", async () => {
+    const cookiesMod = await import("../../src/lib/auth/session-cookies");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("PERMINISTER_IDENTITY_INDEX_SECRET", "s".repeat(48));
+
+    expect(cookiesMod.sessionCookieName()).toBe("__Host-perminister_session");
+    expect(cookiesMod.sessionCookieOptions().secure).toBe(true);
+    expect(cookiesMod.sessionCookieOptions().path).toBe("/");
+
+    const sessionId = "11111111-1111-4111-8111-111111111111";
+    const nowMs = Date.now();
+    const activityCookie = cookiesMod.createSessionActivityCookieValue(sessionId, nowMs - 20 * 60 * 1000);
+    expect(activityCookie).toBeTruthy();
+    expect(cookiesMod.parseSessionActivityCookie(activityCookie, sessionId, nowMs)).toBeGreaterThan(0);
+    expect(
+      cookiesMod.parseSessionActivityCookie(activityCookie, "22222222-2222-4222-8222-222222222222", nowMs),
+    ).toBeNull();
+
+    // Throttled refresh fires when activity cookie is older than 15 minutes and within idle timeout
+    const refreshed = cookiesMod.refreshedSessionActivityCookie(
+      {
+        get(name: string) {
+          if (name === "__Host-perminister_session") return { value: `${sessionId}.${"a".repeat(43)}` };
+          if (name === "__Host-perminister_session_activity") return { value: activityCookie! };
+          return undefined;
+        },
+      },
+      nowMs,
+    );
+    expect(refreshed?.name).toBe("__Host-perminister_session_activity");
+
+    // Expired idle activity cookie is NOT refreshed
+    const staleCookie = cookiesMod.createSessionActivityCookieValue(
+      sessionId,
+      nowMs - 8 * 24 * 60 * 60 * 1000,
+    );
+    expect(
+      cookiesMod.refreshedSessionActivityCookie(
+        {
+          get(name: string) {
+            if (name === "__Host-perminister_session") return { value: `${sessionId}.${"a".repeat(43)}` };
+            if (name === "__Host-perminister_session_activity") return { value: staleCookie! };
+            return undefined;
+          },
+        },
+        nowMs,
+      ),
+    ).toBeNull();
+  });
+
+  it("supports product-agnostic password-proxy client config and delegated recovery delivery", async () => {
+    const proxyMod = await import("../../src/lib/auth/consumer-password-proxy");
+    vi.stubEnv("PERMINISTER_PASSWORD_PROXY_CLIENT_IDS", "client-a, client-b");
+    vi.stubEnv("PERMINISTER_ENABLE_CONSUMER_PASSWORD_LOGIN", "true");
+
+    expect(proxyMod.isConsumerPasswordProxyClient("client-a")).toBe(true);
+    expect(proxyMod.isConsumerPasswordProxyClient("client-b")).toBe(true);
+    expect(proxyMod.isConsumerPasswordProxyClient("client-c")).toBe(false);
+    expect(proxyMod.isConsumerPasswordProxyLoginEnabled()).toBe(true);
+    expect(proxyMod.consumerPasswordMinimumLength("client-a")).toBe(8);
+    expect(proxyMod.consumerPasswordMinimumLength("client-c")).toBe(15);
+    expect(proxyMod.isDelegatedRecoveryDelivery("client", "atlas")).toBe(true);
+    expect(proxyMod.isDelegatedRecoveryDelivery("atlas", "atlas")).toBe(true);
+    expect(proxyMod.isDelegatedRecoveryDelivery("other", "atlas")).toBe(false);
+  });
 });

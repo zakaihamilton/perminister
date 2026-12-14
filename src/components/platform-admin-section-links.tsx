@@ -23,6 +23,11 @@ const sections = [
     description: "View registered accounts and manage their status or access.",
   },
   {
+    href: "/dashboard/operations/oauth-clients",
+    title: "Registered OAuth clients",
+    description: "Review and revoke dynamically registered public OAuth clients.",
+  },
+  {
     href: "/dashboard/operations/activity",
     title: "Activity history",
     description: "Review recent changes across Perminister or filter by organization.",

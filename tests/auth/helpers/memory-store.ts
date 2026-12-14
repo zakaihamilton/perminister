@@ -273,6 +273,10 @@ export class MemoryStore {
   async appendEvent(event: AuthEvent) {
     this.events.push(event);
   }
+
+  async consumeRateLimit() {
+    return true;
+  }
 }
 
 export function seedAuthorizationData(store: MemoryStore) {

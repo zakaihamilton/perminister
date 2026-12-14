@@ -3,8 +3,10 @@ import "server-only";
 export {
   deleteAccountAction,
   markAccountEmailVerifiedAction,
+  pruneExpiredOAuthClientRegistrationsAction,
   resendAccountEmailVerificationAction,
   retireLegacyAccessAction,
+  revokeOAuthClientRegistrationAction,
   revokeSessionAction,
   updateAccountDetailsAction,
   updateAccountProfileAction,
@@ -42,7 +44,6 @@ export {
   inviteProductMemberAction,
   removeOrganizationMemberAction,
   removeProductMemberAction,
-  repairSystemConceptsProductAccessAction,
   resendOrganizationInvitationAction,
   revokeOrganizationInvitationAction,
   revokeProductInvitationAction,

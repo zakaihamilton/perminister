@@ -5,7 +5,7 @@ import {
 import { requireConsumerClientJsonObjectBody } from "@/lib/auth/consumer-route";
 import { isJsonObject, NO_STORE_HEADERS } from "@/lib/auth/http";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
-import { isSentry8ConsumerClient } from "@/lib/auth/sentry8-consumer";
+import { isConsumerPasswordProxyClient } from "@/lib/auth/consumer-password-proxy";
 import { completeRequiredPasswordChange, createConsumerSession } from "@/lib/auth/service";
 
 export const runtime = "nodejs";
@@ -20,7 +20,7 @@ export const POST = withApiRoutePerformance(
     );
     if (parsed instanceof Response) return parsed;
     const { body, client } = parsed;
-    if (!isSentry8ConsumerClient(client.clientId, client.productId)) {
+    if (!isConsumerPasswordProxyClient(client.clientId)) {
       return Response.json({ error: "Not found." }, { status: 404, headers: NO_STORE_HEADERS });
     }
     if (

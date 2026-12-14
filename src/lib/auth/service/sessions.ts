@@ -6,6 +6,7 @@ import { cache } from "react";
 import {
   assertOpaqueId,
   effectiveConsumerSessionLifetimeMs,
+  isOAuthClientRegistrationActive,
   MAX_CONSUMER_SESSION_LIFETIME_MS,
   MIN_CONSUMER_SESSION_LIFETIME_MS,
   newSessionId,
@@ -16,6 +17,23 @@ import {
 } from "../domain";
 import { authMutationQueue } from "../mutation-queue";
 import { withRequestPerformanceSpan } from "../performance";
+import {
+  createSessionActivityCookieValue,
+  extractSessionIdFromToken,
+  HOST_SESSION_ACTIVITY_COOKIE,
+  HOST_SESSION_COOKIE,
+  isProductionCookies,
+  LEGACY_SESSION_ACTIVITY_COOKIE,
+  LEGACY_SESSION_COOKIE,
+  parseSessionActivityCookie,
+  readSessionActivityCookieValue,
+  readSessionCookieToken,
+  sessionActivityCookieName,
+  sessionActivityCookieOptions,
+  sessionCookieName,
+  sessionCookieOptions as buildSessionCookieOptions,
+  sessionIdleTimeoutMs,
+} from "../session-cookies";
 import { hasActiveConsumerProductEntitlement } from "./core";
 import { rememberSessionSubject, sessionSubjectCache } from "./dashboard-cache";
 import { equalHex, hashHex } from "./passwords";
@@ -32,11 +50,10 @@ import {
   validateProductId,
 } from "./validators";
 
-const SESSION_COOKIE = "perminister_session";
 const SESSION_LIFETIME_MS = MAX_CONSUMER_SESSION_LIFETIME_MS;
 
 function requiresConsumerPasswordSetup(subject: SubjectRecord, productId: string): boolean {
-  return productId.trim().toLowerCase() === "sentry8" && subject.passwordChangeRequired === true;
+  return Boolean(productId.trim()) && subject.passwordChangeRequired === true;
 }
 
 export interface AuthenticatedSession {
@@ -76,6 +93,7 @@ export async function createSession(
         verifierDigestHex: hashHex(token),
         authVersion: subject.authVersion,
         createdAt: now.toISOString(),
+        lastActivityAt: now.toISOString(),
         expiresAt: new Date(now.getTime() + SESSION_LIFETIME_MS).toISOString(),
         revokedAt: null,
       };
@@ -189,24 +207,35 @@ export async function createConsumerSessionUnlocked(
 }
 
 export function sessionCookieOptions() {
-  return {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax" as const,
-    path: "/",
-    maxAge: SESSION_LIFETIME_MS / 1000,
-    priority: "high" as const,
-  };
+  return buildSessionCookieOptions(SESSION_LIFETIME_MS / 1000);
 }
 
 export async function setSessionCookie(token: string): Promise<void> {
   const cookieStore = await cookies();
-  cookieStore.set(SESSION_COOKIE, token, sessionCookieOptions());
+  cookieStore.set(sessionCookieName(), token, sessionCookieOptions());
+  if (isProductionCookies()) {
+    cookieStore.delete(LEGACY_SESSION_COOKIE);
+  }
+  const sessionId = extractSessionIdFromToken(token);
+  const activityValue = sessionId ? createSessionActivityCookieValue(sessionId) : null;
+  if (activityValue) {
+    cookieStore.set(sessionActivityCookieName(), activityValue, sessionActivityCookieOptions());
+    if (isProductionCookies()) {
+      cookieStore.delete(LEGACY_SESSION_ACTIVITY_COOKIE);
+    }
+  }
 }
 
 export async function clearSessionCookie(): Promise<void> {
   const cookieStore = await cookies();
-  cookieStore.delete(SESSION_COOKIE);
+  for (const name of [
+    HOST_SESSION_COOKIE,
+    LEGACY_SESSION_COOKIE,
+    HOST_SESSION_ACTIVITY_COOKIE,
+    LEGACY_SESSION_ACTIVITY_COOKIE,
+  ]) {
+    cookieStore.delete(name);
+  }
 }
 
 export async function getSessionFromToken(
@@ -238,7 +267,9 @@ export async function getSessionFromToken(
         return null;
       if (record.oauthClientId) {
         const registeredClient = await loadRecord("oauth-client-registration", record.oauthClientId);
-        if (!registeredClient || registeredClient.record.status !== "active") return null;
+        if (!registeredClient || !isOAuthClientRegistrationActive(registeredClient.record)) {
+          return null;
+        }
       }
       const subject =
         knownSubjectId === record.subjectId
@@ -269,8 +300,27 @@ export async function getSessionFromToken(
 export const getCurrentSession = cache(
   async function getCurrentSession(): Promise<AuthenticatedSession | null> {
     const cookieStore = await cookies();
-    const current = await getSessionFromToken(cookieStore.get(SESSION_COOKIE)?.value);
-    return current?.session.applicationClientId ? null : current;
+    const current = await getSessionFromToken(readSessionCookieToken(cookieStore));
+    if (!current || current.session.applicationClientId) return null;
+
+    const nowMs = Date.now();
+    const idleTimeout = sessionIdleTimeoutMs();
+    const cookieActivityMs = parseSessionActivityCookie(
+      readSessionActivityCookieValue(cookieStore),
+      current.session.sessionId,
+      nowMs,
+    );
+    const recordActivityMs = current.session.lastActivityAt
+      ? Date.parse(current.session.lastActivityAt)
+      : Number.NaN;
+    if (Number.isFinite(recordActivityMs)) {
+      const effectiveActivityMs = Math.max(recordActivityMs, cookieActivityMs ?? 0);
+      if (nowMs - effectiveActivityMs > idleTimeout) return null;
+    } else if (cookieActivityMs !== null && nowMs - cookieActivityMs > idleTimeout) {
+      return null;
+    }
+
+    return current;
   },
 );
 
@@ -321,10 +371,10 @@ export async function revokeSession(sessionId: string, actorSubjectId: SubjectId
 export async function signOutCurrentSession(): Promise<void> {
   const cookieStore = await cookies();
   try {
-    const current = await getSessionFromToken(cookieStore.get(SESSION_COOKIE)?.value);
+    const current = await getSessionFromToken(readSessionCookieToken(cookieStore));
     if (current) await revokeSession(current.session.sessionId, current.subject.subjectId);
   } finally {
-    cookieStore.delete(SESSION_COOKIE);
+    await clearSessionCookie();
   }
 }
 

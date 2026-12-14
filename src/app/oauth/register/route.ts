@@ -1,13 +1,27 @@
+import { timingSafeEqual } from "node:crypto";
 import { passwordRecoveryRequesterKey } from "@/lib/auth/coordination";
-import { isJsonRequest, NO_STORE_HEADERS, RequestBodyTooLargeError, readBoundedJson } from "@/lib/auth/http";
+import {
+  bearerToken,
+  isJsonRequest,
+  NO_STORE_HEADERS,
+  RequestBodyTooLargeError,
+  readBoundedJson,
+} from "@/lib/auth/http";
 import { normalizeOAuthUriList, parseOAuthScopeList } from "@/lib/auth/oauth-uris";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
 import { consumeOAuthClientRegistrationRateLimit, registerOAuthClient } from "@/lib/auth/service";
 
 export const runtime = "nodejs";
 
-function response(body: unknown, status: number): Response {
-  return Response.json(body, { status, headers: NO_STORE_HEADERS });
+function response(body: unknown, status: number, extraHeaders?: HeadersInit): Response {
+  return Response.json(body, { status, headers: { ...NO_STORE_HEADERS, ...extraHeaders } });
+}
+
+function matchesInitialAccessToken(provided: string | null, expected: string): boolean {
+  if (!provided) return false;
+  const actualBuf = Buffer.from(provided, "utf8");
+  const expectedBuf = Buffer.from(expected, "utf8");
+  return actualBuf.length === expectedBuf.length && timingSafeEqual(actualBuf, expectedBuf);
 }
 
 function stringArray(value: unknown): string[] | null {
@@ -18,6 +32,17 @@ function stringArray(value: unknown): string[] | null {
 export const POST = withApiRoutePerformance(
   "POST /oauth/register",
   async function POST(request: Request): Promise<Response> {
+    if (process.env.PERMINISTER_DISABLE_OAUTH_DCR === "true") {
+      return response({ error: "registration_disabled" }, 403);
+    }
+    const initialAccessToken = process.env.PERMINISTER_OAUTH_DCR_INITIAL_ACCESS_TOKEN?.trim();
+    if (initialAccessToken && !matchesInitialAccessToken(bearerToken(request), initialAccessToken)) {
+      return response(
+        { error: "invalid_token" },
+        401,
+        { "WWW-Authenticate": 'Bearer error="invalid_token"' },
+      );
+    }
     if (!isJsonRequest(request)) return response({ error: "invalid_client_metadata" }, 415);
     let body: unknown;
     try {

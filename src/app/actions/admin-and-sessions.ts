@@ -1,14 +1,17 @@
 import "server-only";
 
 import { revalidatePath } from "next/cache";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import {
+  clearSessionCookie,
   deleteAccountForAdministrator,
   getCurrentSession,
   issueEmailAction,
   markAccountEmailVerifiedForAdministrator,
   retireLegacyAccess,
+  revokeExpiredOAuthClientRegistrationsForAdministrator,
+  revokeOAuthClientRegistrationForAdministrator,
   revokeSession,
   updateAccountDetailsForAdministrator,
   updateAccountProfile,
@@ -288,10 +291,58 @@ export async function revokeSessionAction(formData: FormData): Promise<void> {
   try {
     const sessionId = firstValue(formData, "sessionId");
     await revokeSession(sessionId, current.subject.subjectId);
-    const cookieStore = await cookies();
-    if (sessionId === current.session.sessionId) cookieStore.delete("perminister_session");
+    if (sessionId === current.session.sessionId) await clearSessionCookie();
   } catch {
     redirect(`${dashboardReturnTo(formData)}?notice=session-revoke-failed`);
   }
   redirect(`${dashboardReturnTo(formData)}?notice=session-revoked`);
+}
+
+export async function revokeOAuthClientRegistrationAction(formData: FormData): Promise<void> {
+  const { current, organizationId } = await requireOperationsAdministratorContext(formData);
+  const oauthClientId = firstValue(formData, "oauthClientId");
+  try {
+    await revokeOAuthClientRegistrationForAdministrator(current.subject.subjectId, oauthClientId);
+  } catch {
+    redirect(
+      operationsHref(
+        "/dashboard/operations/oauth-clients?error=oauth-client-revoke-failed",
+        organizationId,
+      ),
+    );
+  }
+  revalidatePath("/dashboard/operations/oauth-clients");
+  redirect(
+    operationsHref(
+      "/dashboard/operations/oauth-clients?notice=oauth-client-revoked",
+      organizationId,
+    ),
+  );
+}
+
+export async function pruneExpiredOAuthClientRegistrationsAction(
+  formData: FormData,
+): Promise<void> {
+  const { current, organizationId } = await requireOperationsAdministratorContext(formData);
+  let revokedCount = 0;
+  try {
+    const result = await revokeExpiredOAuthClientRegistrationsForAdministrator(
+      current.subject.subjectId,
+    );
+    revokedCount = result.revokedCount;
+  } catch {
+    redirect(
+      operationsHref(
+        "/dashboard/operations/oauth-clients?error=oauth-client-prune-failed",
+        organizationId,
+      ),
+    );
+  }
+  revalidatePath("/dashboard/operations/oauth-clients");
+  redirect(
+    operationsHref(
+      `/dashboard/operations/oauth-clients?pruned=${revokedCount}`,
+      organizationId,
+    ),
+  );
 }

@@ -330,7 +330,13 @@
 }
 
 :where(.appScope) :global(.operations-accounts .dashboard-card-heading) {
+  flex-wrap: wrap;
   margin-bottom: 8px;
+}
+
+:where(.appScope) :global(.operations-oauth-clients .dashboard-card-heading > .button) {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 :where(.appScope) :global(.operations-accounts .admin-account-row) {

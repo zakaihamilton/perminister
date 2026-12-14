@@ -7,7 +7,11 @@ import { consumePasswordRecoveryRateLimit } from "@/lib/auth/coordination";
 import { NO_STORE_HEADERS } from "@/lib/auth/http";
 import { sendRecoveryEmail } from "@/lib/auth/mail";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
-import { isSentry8ConsumerClient } from "@/lib/auth/sentry8-consumer";
+import {
+  consumerPasswordMinimumLength,
+  isConsumerPasswordProxyClient,
+  isDelegatedRecoveryDelivery,
+} from "@/lib/auth/consumer-password-proxy";
 import {
   completeEmailAction,
   InvalidAuthActionError,
@@ -27,12 +31,9 @@ export const POST = withApiRoutePerformance(
     );
     if (parsed instanceof Response) return parsed;
     const { body, client } = parsed;
-    const sentry8Client = isSentry8ConsumerClient(
-      client.clientId,
-      client.productId,
-    );
+    const passwordProxyClient = isConsumerPasswordProxyClient(client.clientId);
     if (typeof body.token === "string" && typeof body.password === "string") {
-      const minimumPasswordLength = sentry8Client ? 8 : 15;
+      const minimumPasswordLength = consumerPasswordMinimumLength(client.clientId);
       if (
         body.password.length < minimumPasswordLength ||
         body.password.length > 256
@@ -50,7 +51,7 @@ export const POST = withApiRoutePerformance(
       try {
         await completeEmailAction(body.token, "recover-password", body.password, {
           minimumLength: minimumPasswordLength,
-          markEmailVerified: !sentry8Client,
+          markEmailVerified: !passwordProxyClient,
         });
         return Response.json(
           { passwordChanged: true, allSessionsRevoked: true },
@@ -82,8 +83,8 @@ export const POST = withApiRoutePerformance(
     if (!(await consumePasswordRecoveryRateLimit(email, `client:${client.clientId}`, 300))) {
       return Response.json({ accepted: true }, { status: 202, headers: NO_STORE_HEADERS });
     }
-    if (body.delivery === "sentry8") {
-      if (!sentry8Client) {
+    if (body.delivery !== undefined && body.delivery !== "email") {
+      if (!passwordProxyClient || !isDelegatedRecoveryDelivery(body.delivery, client.productId)) {
         return Response.json({ error: "Not found." }, { status: 404, headers: NO_STORE_HEADERS });
       }
       try {

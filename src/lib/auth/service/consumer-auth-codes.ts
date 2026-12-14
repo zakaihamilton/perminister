@@ -5,7 +5,9 @@ import {
   assertOpaqueId,
   type ConsumerAuthorizationCodeRecord,
   effectiveConsumerSessionLifetimeMs,
+  isOAuthClientRegistrationActive,
   newConsumerAuthorizationCodeId,
+  oauthDcrLifetimeMs,
   type SessionRecord,
   type SubjectId,
   type SubjectRecord,
@@ -111,7 +113,7 @@ export async function createConsumerAuthorizationCode(
     if (
       (oauthClientId !== consumerClientId &&
         (!registration ||
-          registration.record.status !== "active" ||
+          !isOAuthClientRegistrationActive(registration.record) ||
           !matchesOAuthRedirectUri(normalizedRedirectUri, registration.record.redirectUris))) ||
       (!allowedRedirectUris.length && oauthClientId === consumerClientId) ||
       (oauthClientId === consumerClientId && !matchesOAuthRedirectUri(normalizedRedirectUri, allowedRedirectUris)) ||
@@ -256,7 +258,7 @@ export async function exchangeConsumerAuthorizationCode(
       (!codeRecord.resource && profile.resourceUris?.length) ||
       (boundOAuthClientId !== codeRecord.consumerClientId &&
         (!registration ||
-          registration.record.status !== "active" ||
+          !isOAuthClientRegistrationActive(registration.record) ||
           !matchesOAuthRedirectUri(codeRecord.redirectUri, registration.record.redirectUris))) ||
       codeRecord.consumedAt ||
       Date.parse(codeRecord.expiresAt) <= Date.now() ||
@@ -319,7 +321,8 @@ export async function exchangeConsumerAuthorizationCode(
       throw new InvalidConsumerAuthorizationCodeError();
     }
     options.beforeConsume?.({ nonce: codeRecord.nonce, scope: codeRecord.scope });
-    const consumedAt = new Date().toISOString();
+    const consumedAtMs = Date.now();
+    const consumedAt = new Date(consumedAtMs).toISOString();
     await withRequestPerformanceSpan("auth.oidc.code-consume.persist", () =>
       persistRecord(
         { ...codeRecord, consumedAt },
@@ -327,6 +330,23 @@ export async function exchangeConsumerAuthorizationCode(
         { kind: "subject", subjectId: codeRecord.subjectId },
       ),
     );
+    if (registration) {
+      const lastUsedMs = registration.record.lastUsedAt
+        ? Date.parse(registration.record.lastUsedAt)
+        : 0;
+      if (!Number.isFinite(lastUsedMs) || consumedAtMs - lastUsedMs >= 24 * 60 * 60 * 1000) {
+        await persistRecord(
+          {
+            ...registration.record,
+            lastUsedAt: consumedAt,
+            updatedAt: consumedAt,
+            expiresAt: new Date(consumedAtMs + oauthDcrLifetimeMs()).toISOString(),
+          },
+          "oauth-client-registration.used",
+          { kind: "subject", subjectId: codeRecord.subjectId },
+        );
+      }
+    }
     const created = await createConsumerSessionUnlocked(
       productStateSubject,
       profile.consumerClientId,

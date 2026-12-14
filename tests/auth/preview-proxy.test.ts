@@ -54,4 +54,36 @@ describe("preview write isolation", () => {
     expect(overrides).not.toContain("x-perminister-public-proto");
     expect(overrides).not.toContain("x-perminister-write-proxy-secret");
   });
+
+  it("emits a per-request nonce-based CSP and replaces client-supplied x-nonce", async () => {
+    vi.stubEnv("PERMINISTER_DEPLOYMENT_PROFILE", "self-hosted");
+    const response = await proxy(
+      new NextRequest("https://auth.company.example/login", {
+        method: "GET",
+        headers: {
+          "x-nonce": "attacker-fixed-nonce",
+        },
+      }),
+    );
+
+    const csp = response.headers.get("Content-Security-Policy") ?? "";
+    const forwardedNonce = response.headers.get("x-middleware-request-x-nonce");
+    expect(forwardedNonce).toBeTruthy();
+    expect(forwardedNonce).not.toBe("attacker-fixed-nonce");
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain(`'nonce-${forwardedNonce}'`);
+    expect(csp).toContain("'strict-dynamic'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("form-action 'self'");
+    expect(csp).toContain("upgrade-insecure-requests");
+  });
+
+  it("locks form-action to 'none' on /ui-preview and omits upgrade-insecure-requests on http", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    const response = await proxy(new NextRequest("http://localhost:3217/ui-preview", { method: "GET" }));
+    const csp = response.headers.get("Content-Security-Policy") ?? "";
+    expect(csp).toContain("form-action 'none'");
+    expect(csp).toContain("'unsafe-eval'");
+    expect(csp).not.toContain("upgrade-insecure-requests");
+  });
 });

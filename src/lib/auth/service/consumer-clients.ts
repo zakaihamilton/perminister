@@ -6,10 +6,13 @@ import {
   assertOpaqueId,
   type ConsumerClientRecord,
   effectiveConsumerSessionLifetimeMs,
+  isOAuthClientRegistrationActive,
+  isOAuthClientRegistrationExpired,
   MAX_CONSUMER_SESSION_LIFETIME_MS,
   MIN_CONSUMER_SESSION_LIFETIME_MS,
   newConsumerClientId,
   type OAuthClientRegistrationRecord,
+  oauthDcrLifetimeMs,
   type OrganizationId,
   type OrganizationMembershipRecord,
   type ProductRecord,
@@ -30,6 +33,7 @@ import {
   listRecordsWithRecovery,
   loadRecord,
   persistRecord,
+  requireAdministrator,
   store,
 } from "./persistence";
 import { isActiveSharedInstallationForSource, isSharedProductSource } from "./products";
@@ -316,7 +320,7 @@ export async function getOAuthAuthorizationClient(
   const registration = await getOAuthClientRegistration(clientId);
   if (
     !registration ||
-    registration.status !== "active" ||
+    !isOAuthClientRegistrationActive(registration) ||
     !normalizedResourceUri ||
     !registration.redirectUris.length
   ) {
@@ -346,7 +350,8 @@ export async function registerOAuthClient(
   const redirectUris = normalizeOAuthUriList(redirectUrisInput, "redirect URIs");
   if (!redirectUris.length) throw new Error("Register at least one redirect URI.");
   const scopes = scopesInput ? parseOAuthScopeList(scopesInput.join(" ")) : [];
-  const now = new Date().toISOString();
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
   const record: OAuthClientRegistrationRecord = {
     kind: "oauth-client-registration",
     schemaVersion: 1,
@@ -356,6 +361,8 @@ export async function registerOAuthClient(
     ...(scopes.length ? { scopes } : {}),
     createdAt: now,
     updatedAt: now,
+    lastUsedAt: null,
+    expiresAt: new Date(nowMs + oauthDcrLifetimeMs()).toISOString(),
     status: "active",
     revokedAt: null,
   };
@@ -363,6 +370,101 @@ export async function registerOAuthClient(
     persistRecord(record, "oauth-client-registration.created", { kind: "system" }),
   );
   return record;
+}
+
+export interface AdministratorOAuthClientRegistrationSummary {
+  oauthClientId: string;
+  clientName: string;
+  redirectUris: readonly string[];
+  scopes: readonly string[];
+  createdAt: string;
+  updatedAt: string;
+  lastUsedAt: string | null;
+  expiresAt: string | null;
+  status: "active" | "revoked";
+  expired: boolean;
+  revokedAt: string | null;
+}
+
+export async function listOAuthClientRegistrationsForAdministrator(
+  actorId: SubjectId,
+): Promise<AdministratorOAuthClientRegistrationSummary[]> {
+  return authMutationQueue.read(async () => {
+    await requireAdministrator(actorId);
+    const nowMs = Date.now();
+    return (await listRecordsWithRecovery("oauth-client-registration"))
+      .map(({ record }) => ({
+        oauthClientId: record.oauthClientId,
+        clientName: record.clientName,
+        redirectUris: record.redirectUris,
+        scopes: record.scopes ?? [],
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt,
+        lastUsedAt: record.lastUsedAt ?? null,
+        expiresAt:
+          record.expiresAt ??
+          new Date(
+            Date.parse(record.lastUsedAt ?? record.createdAt) + oauthDcrLifetimeMs(),
+          ).toISOString(),
+        status: record.status,
+        expired: record.status === "active" && isOAuthClientRegistrationExpired(record, nowMs),
+        revokedAt: record.revokedAt,
+      }))
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+  });
+}
+
+export async function revokeOAuthClientRegistrationForAdministrator(
+  actorId: SubjectId,
+  oauthClientId: string,
+): Promise<void> {
+  assertOpaqueId(oauthClientId);
+  await authMutationQueue.run(async () => {
+    await requireAdministrator(actorId);
+    const current = await loadRecord("oauth-client-registration", oauthClientId);
+    if (!current) throw new Error("Registered OAuth client not found.");
+    if (current.record.status === "revoked") return;
+    const now = new Date().toISOString();
+    await persistRecord(
+      {
+        ...current.record,
+        status: "revoked",
+        revokedAt: now,
+        updatedAt: now,
+      },
+      "oauth-client-registration.revoked",
+      { kind: "subject", subjectId: actorId },
+    );
+  });
+}
+
+export async function revokeExpiredOAuthClientRegistrationsForAdministrator(
+  actorId: SubjectId,
+): Promise<{ revokedCount: number }> {
+  return authMutationQueue.run(async () => {
+    await requireAdministrator(actorId);
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
+    const records = await listRecordsWithRecovery("oauth-client-registration");
+    let revokedCount = 0;
+    for (const { record } of records) {
+      if (record.status !== "active" || !isOAuthClientRegistrationExpired(record, nowMs)) {
+        continue;
+      }
+      await persistRecord(
+        {
+          ...record,
+          status: "revoked",
+          revokedAt: now,
+          updatedAt: now,
+        },
+        "oauth-client-registration.expired-revoked",
+        { kind: "subject", subjectId: actorId },
+      );
+      revokedCount += 1;
+    }
+    return { revokedCount };
+  });
 }
 
 export async function listConsumerClientsForProduct(
