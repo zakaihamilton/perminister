@@ -96,6 +96,14 @@ describe("dashboard breadcrumbs", () => {
       ],
     ],
     [
+      "/dashboard/operations/oauth-clients",
+      [
+        { label: "Dashboard", href: "/dashboard" },
+        { label: "Platform admin", href: "/dashboard/operations" },
+        { label: "Registered OAuth clients" },
+      ],
+    ],
+    [
       "/dashboard/operations/activity",
       [
         { label: "Dashboard", href: "/dashboard" },

@@ -151,6 +151,27 @@ export function OperationsFeedback({ query }: { query: OperationsQuery }) {
           kind="success"
         />
       ) : null}
+      {query.notice === "oauth-client-revoked" ? (
+        <DashboardNotice message="Registered OAuth client revoked." kind="success" />
+      ) : null}
+      {query.pruned ? (
+        <DashboardNotice
+          message={`Revoked ${query.pruned} expired dynamic OAuth client registration${query.pruned === "1" ? "" : "s"}.`}
+          kind="success"
+        />
+      ) : null}
+      {query.error === "oauth-client-revoke-failed" ? (
+        <DashboardNotice
+          message="The registered OAuth client could not be revoked. Check storage and try again."
+          kind="error"
+        />
+      ) : null}
+      {query.error === "oauth-client-prune-failed" ? (
+        <DashboardNotice
+          message="Expired OAuth clients could not be revoked. Check storage and try again."
+          kind="error"
+        />
+      ) : null}
       {query.error === "product-transfer" ? (
         <DashboardNotice
           message={

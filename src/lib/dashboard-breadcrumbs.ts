@@ -36,6 +36,7 @@ const platformAdminPages: Record<string, string> = {
   accounts: "Accounts",
   activity: "Activity history",
   "legacy-access": "Remove older access",
+  "oauth-clients": "Registered OAuth clients",
   "organization-requests": "Organization requests",
   "shared-products": "Shared products",
 };

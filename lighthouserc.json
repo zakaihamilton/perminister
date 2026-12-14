@@ -1,7 +1,7 @@
 {
   "ci": {
     "collect": {
-      "startServerCommand": "npm run start -- --hostname 127.0.0.1 --port 3000",
+      "startServerCommand": "PERMINISTER_DEPLOYMENT_PROFILE=self-hosted npm run start -- --hostname 127.0.0.1 --port 3000",
       "startServerReadyPattern": "Ready in",
       "url": ["http://127.0.0.1:3000/", "http://127.0.0.1:3000/developers/getting-started"],
       "numberOfRuns": 3,

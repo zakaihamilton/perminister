@@ -180,13 +180,25 @@ export function getOidcJwks(): { keys: PublicJwk[] } {
   return { keys: publicKeys() };
 }
 
-export function getOidcDiscoveryDocument() {
+function sharedOAuthMetadataEndpoints() {
   const issuer = safeIssuer();
+  const dcrDisabled = process.env.PERMINISTER_DISABLE_OAUTH_DCR === "true";
   return {
     issuer,
+    dcrDisabled,
     authorization_endpoint: new URL("/oauth/authorize", issuer).toString(),
     token_endpoint: new URL("/oauth/token", issuer).toString(),
-    registration_endpoint: new URL("/oauth/register", issuer).toString(),
+    ...(!dcrDisabled
+      ? { registration_endpoint: new URL("/oauth/register", issuer).toString() }
+      : {}),
+  };
+}
+
+export function getOidcDiscoveryDocument() {
+  const { issuer, dcrDisabled: _dcrDisabled, ...endpoints } = sharedOAuthMetadataEndpoints();
+  return {
+    issuer,
+    ...endpoints,
     jwks_uri: new URL("/.well-known/jwks.json", issuer).toString(),
     response_types_supported: ["code"],
     response_modes_supported: ["query"],
@@ -215,18 +227,16 @@ export function getOidcDiscoveryDocument() {
 }
 
 export function getOAuthAuthorizationServerMetadata() {
-  const issuer = safeIssuer();
+  const { issuer, dcrDisabled, ...endpoints } = sharedOAuthMetadataEndpoints();
   return {
     issuer,
-    authorization_endpoint: new URL("/oauth/authorize", issuer).toString(),
-    token_endpoint: new URL("/oauth/token", issuer).toString(),
+    ...endpoints,
     introspection_endpoint: new URL("/oauth/introspect", issuer).toString(),
-    registration_endpoint: new URL("/oauth/register", issuer).toString(),
+    ...(!dcrDisabled ? { registration_endpoint_auth_methods_supported: ["none"] } : {}),
     response_types_supported: ["code"],
     grant_types_supported: ["authorization_code"],
     token_endpoint_auth_methods_supported: ["none", "client_secret_basic"],
     introspection_endpoint_auth_methods_supported: ["client_secret_basic"],
-    registration_endpoint_auth_methods_supported: ["none"],
     code_challenge_methods_supported: ["S256"],
     authorization_response_iss_parameter_supported: true,
     resource_parameter_supported: true,

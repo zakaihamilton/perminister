@@ -10,7 +10,8 @@ interface ConfirmationActionControlProps {
     | "/actions/revokeOrganizationInvitationAction"
     | "/actions/removeOrganizationMemberAction"
     | "/actions/retireLegacyAccessAction"
-    | "/actions/applyProductAccessRoleCatalogAction"
+    | "/actions/revokeOAuthClientRegistrationAction"
+    | "/actions/pruneExpiredOAuthClientRegistrationsAction"
     | "/actions/revokeApiKeyAction";
   fields: readonly { name: string; value: string }[];
   triggerLabel: string;

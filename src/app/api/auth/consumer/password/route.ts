@@ -8,7 +8,10 @@ import {
   readBoundedJson,
 } from "@/lib/auth/http";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
-import { isSentry8ConsumerClient } from "@/lib/auth/sentry8-consumer";
+import {
+  consumerPasswordMinimumLength,
+  isConsumerPasswordProxyClient,
+} from "@/lib/auth/consumer-password-proxy";
 import {
   changePasswordForSubject,
   createConsumerSession,
@@ -39,10 +42,8 @@ export const PATCH = withApiRoutePerformance(
         },
       );
     }
-    const sentry8Client = isSentry8ConsumerClient(
-      client.clientId,
-      client.productId,
-    );
+    const passwordProxyClient = isConsumerPasswordProxyClient(client.clientId);
+    const minimumPasswordLength = consumerPasswordMinimumLength(client.clientId);
     if (!isJsonRequest(request)) {
       return Response.json(
         { error: "Content-Type must be application/json." },
@@ -74,12 +75,12 @@ export const PATCH = withApiRoutePerformance(
       typeof body.currentPassword !== "string" ||
       typeof body.newPassword !== "string" ||
       body.currentPassword.length > 256 ||
-      body.newPassword.length < (sentry8Client ? 8 : 15) ||
+      body.newPassword.length < minimumPasswordLength ||
       body.newPassword.length > 256
     ) {
       return Response.json(
         {
-          error: `Provide the current password and a new password between ${sentry8Client ? 8 : 15} and 256 characters.`,
+          error: `Provide the current password and a new password between ${minimumPasswordLength} and 256 characters.`,
         },
         {
           status: 400,
@@ -103,11 +104,11 @@ export const PATCH = withApiRoutePerformance(
         body.currentPassword,
         body.newPassword,
         {
-          minimumLength: sentry8Client ? 8 : 15,
-          productId: sentry8Client ? client.productId : undefined,
+          minimumLength: minimumPasswordLength,
+          productId: passwordProxyClient ? client.productId : undefined,
         },
       );
-      if (sentry8Client) {
+      if (passwordProxyClient) {
         const refreshed = await createConsumerSession(
           current.subject.subjectId,
           client.clientId,
