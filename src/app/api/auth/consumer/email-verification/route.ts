@@ -7,6 +7,7 @@ import { sendVerificationEmail } from "@/lib/auth/mail";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
 import {
   completeEmailAction,
+  consumeEmailVerificationRateLimit,
   findAccountByEmail,
   InvalidAuthActionError,
   issueEmailAction,
@@ -52,6 +53,9 @@ export const POST = withApiRoutePerformance(
       return invalidConsumerEmailResponse();
     }
     try {
+      if (!(await consumeEmailVerificationRateLimit(body.email, `client:${client.clientId}`, 300))) {
+        return Response.json({ accepted: true }, { status: 202, headers: NO_STORE_HEADERS });
+      }
       const subject = await findAccountByEmail(body.email);
       if (subject && subject.status === "active" && !subject.emailVerifiedAt) {
         const action = await issueEmailAction(subject.subjectId, "verify-email");

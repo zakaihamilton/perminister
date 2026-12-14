@@ -81,21 +81,53 @@ export async function consumeProductLookupRateLimit(
   return true;
 }
 
+const SELF_HOSTED_PROXY_IP_HEADERS = new Set([
+  "cf-connecting-ip",
+  "x-real-ip",
+  "true-client-ip",
+  "x-forwarded-for",
+]);
+
+function firstValidIpFromHeader(requestHeaders: Headers, name: string): string | null {
+  const raw = requestHeaders.get(name);
+  if (!raw) return null;
+  if (name === "x-forwarded-for") return lastValidForwardedIp(raw);
+  const address = raw.split(",")[0]?.trim();
+  return address && isIP(address) ? address : null;
+}
+
+function trustsWriteProxyClientIp(): boolean {
+  if (process.env.PERMINISTER_DEPLOYMENT_PROFILE === "self-hosted") return false;
+  if (process.env.VERCEL === "1") return false;
+  return (
+    process.env.PERMINISTER_WRITER_MODE === "true" ||
+    process.env.NODE_ENV === "production" ||
+    process.env.NODE_ENV === "test"
+  );
+}
+
 /**
  * Returns a best-effort caller key from the proxy headers commonly set by app hosts.
  * The email limit below still applies when a deployment does not provide a client IP.
  */
 export function passwordRecoveryRequesterKey(requestHeaders: Headers): string | null {
-  for (const name of [
-    "x-perminister-client-ip",
-    "x-vercel-forwarded-for",
-    "cf-connecting-ip",
-    "x-real-ip",
-  ]) {
-    const raw = requestHeaders.get(name);
-    if (!raw) continue;
-    const address = raw.split(",")[0]?.trim();
-    if (address && isIP(address)) return `ip:${address}`;
+  if (process.env.PERMINISTER_DEPLOYMENT_PROFILE === "self-hosted") {
+    const configuredHeader = process.env.PERMINISTER_TRUSTED_PROXY_HEADER?.trim().toLowerCase();
+    if (configuredHeader && SELF_HOSTED_PROXY_IP_HEADERS.has(configuredHeader)) {
+      const address = firstValidIpFromHeader(requestHeaders, configuredHeader);
+      if (address) return `ip:${address}`;
+    }
+    const forwardedAddress = lastValidForwardedIp(requestHeaders.get("x-forwarded-for"));
+    return forwardedAddress ? `ip:${forwardedAddress}` : null;
+  }
+
+  const candidateHeaders = trustsWriteProxyClientIp()
+    ? ["x-perminister-client-ip", "x-vercel-forwarded-for", "cf-connecting-ip", "x-real-ip"]
+    : ["x-vercel-forwarded-for", "cf-connecting-ip", "x-real-ip"];
+
+  for (const name of candidateHeaders) {
+    const address = firstValidIpFromHeader(requestHeaders, name);
+    if (address) return `ip:${address}`;
   }
 
   const forwardedAddress = lastValidForwardedIp(requestHeaders.get("x-forwarded-for"));

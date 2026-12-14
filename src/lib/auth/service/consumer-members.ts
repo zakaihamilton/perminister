@@ -14,6 +14,7 @@ import {
   type SubjectId,
   type SubjectRecord,
 } from "../domain";
+import { emailIdentityKey } from "../email-identity";
 import { authMutationQueue } from "../mutation-queue";
 import { createAdminProvisionedSubject } from "./core";
 import { createRoleMembershipRecord } from "./membership-record";
@@ -934,9 +935,9 @@ export async function updateConsumerMember(
         if (emailChanged) {
           if (
             subject.primaryEmail &&
-            configuredAdministrators().has(subject.primaryEmail.toLowerCase()) &&
+            configuredAdministrators().has(emailIdentityKey(subject.primaryEmail)) &&
             (!primaryEmail ||
-              !configuredAdministrators().has(primaryEmail.toLowerCase()))
+              !configuredAdministrators().has(emailIdentityKey(primaryEmail)))
           ) {
             throw new Error(
               "Add the new administrator address to PERMINISTER_ADMIN_EMAILS before changing this email address.",
@@ -1009,6 +1010,9 @@ export async function updateConsumerMember(
             kind: "subject",
             subjectId: actorId,
           });
+          if (emailChanged && subject.primaryEmail) {
+            await store().deleteSubjectEmailLookupIndexes(subject);
+          }
         }
       }
       if (input.password !== undefined) {

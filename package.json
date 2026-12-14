@@ -20,7 +20,6 @@
     "benchmark:auth": "vitest run tests/auth/storage-history-benchmark.test.ts --reporter=verbose",
     "storage:rebuild-indexes": "node scripts/rebuild-spaces-indexes.mjs",
     "db:migrate:postgres": "node scripts/migrate-postgres.mjs",
-    "migration:import-systemconcepts-auth": "node scripts/import-systemconcepts-auth.mjs",
     "lint": "biome lint .",
     "format": "biome format --write .",
     "format:check": "biome format .",

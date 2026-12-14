@@ -274,12 +274,26 @@ export const getCurrentSession = cache(
   },
 );
 
+export function isFirstPartyConsumerSession(
+  session: SessionRecord,
+  clientId: string,
+  productId?: string,
+): boolean {
+  return (
+    session.applicationClientId === clientId &&
+    Boolean(session.productId) &&
+    (productId === undefined || session.productId === productId) &&
+    !session.resource &&
+    !session.oauthClientId
+  );
+}
+
 export async function getConsumerSessionFromToken(
   token: string | null | undefined,
   clientId: string,
 ): Promise<AuthenticatedSession | null> {
   const current = await getSessionFromToken(token);
-  if (!current || current.session.applicationClientId !== clientId || !current.session.productId) {
+  if (!current || !isFirstPartyConsumerSession(current.session, clientId)) {
     return null;
   }
   return current;

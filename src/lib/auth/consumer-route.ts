@@ -62,7 +62,9 @@ export async function consumerRequestContext(
       !client ||
       !current ||
       current.session.applicationClientId !== client.clientId ||
-      current.session.productId !== client.productId
+      current.session.productId !== client.productId ||
+      Boolean(current.session.resource) ||
+      Boolean(current.session.oauthClientId)
     ) {
       return null;
     }

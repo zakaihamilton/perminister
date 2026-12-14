@@ -88,8 +88,10 @@ export {
 export {
   checkAuthStorageReadiness,
   consumeConsumerLoginRequestRateLimit,
+  consumeEmailVerificationRateLimit,
   consumeLoginRequestRateLimit,
   consumeOAuthClientRegistrationRateLimit,
+  consumeRegistrationRequestRateLimit,
 } from "./service/core";
 export {
   type OrganizationDashboardData,
@@ -104,6 +106,7 @@ export {
   findAccountByEmail,
   GoogleAccountLinkRequiredError,
   getSubjectById,
+  issueConsumerRecoveryAction,
   issueEmailAction,
   issueRecoveryAction,
   registerAccount,
@@ -116,6 +119,7 @@ export {
   completeOrganizationInvitationResend,
   createOrganizationInvitation,
   createProductInvitation,
+  hasActiveInvitationForEmail,
   listOrganizationInvitations,
   listProductInvitations,
   prepareOrganizationInvitationResend,
@@ -211,11 +215,6 @@ export {
   type PublicProductCatalogEntry,
 } from "./service/public-products";
 export {
-  importSentry8LegacyMemberships,
-  type Sentry8ImportSummary,
-  type Sentry8LegacyMembership,
-} from "./service/sentry8-migration";
-export {
   type AuthenticatedSession,
   clearSessionCookie,
   createConsumerSession,
@@ -223,6 +222,7 @@ export {
   getConsumerSessionFromToken,
   getCurrentSession,
   getSessionFromToken,
+  isFirstPartyConsumerSession,
   listSessionsForSubject,
   revokeConsumerSession,
   revokeSession,
@@ -230,11 +230,6 @@ export {
   setSessionCookie,
   signOutCurrentSession,
 } from "./service/sessions";
-export {
-  importSystemConceptsLegacyIdentities,
-  type SystemConceptsImportSummary,
-  type SystemConceptsLegacyIdentity,
-} from "./service/systemconcepts-migration";
 export {
   administratorEmailsConfigured,
   ConsumerProductAccessDeniedError,

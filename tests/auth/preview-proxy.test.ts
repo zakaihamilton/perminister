@@ -33,4 +33,25 @@ describe("preview write isolation", () => {
     );
     expect(response.status).not.toBe(403);
   });
+
+  it("strips internal x-perminister proxy headers in self-hosted mode", async () => {
+    vi.stubEnv("PERMINISTER_DEPLOYMENT_PROFILE", "self-hosted");
+    const response = await proxy(
+      new NextRequest("https://auth.company.example/login/submit", {
+        method: "POST",
+        headers: {
+          "x-perminister-client-ip": "198.51.100.10",
+          "x-perminister-public-host": "attacker.example",
+          "x-perminister-public-proto": "https",
+          "x-perminister-write-proxy-secret": "s".repeat(32),
+        },
+      }),
+    );
+
+    const overrides = response.headers.get("x-middleware-override-headers") ?? "";
+    expect(overrides).not.toContain("x-perminister-client-ip");
+    expect(overrides).not.toContain("x-perminister-public-host");
+    expect(overrides).not.toContain("x-perminister-public-proto");
+    expect(overrides).not.toContain("x-perminister-write-proxy-secret");
+  });
 });

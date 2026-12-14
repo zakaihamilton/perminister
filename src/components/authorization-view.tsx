@@ -20,6 +20,14 @@ export function AuthorizationView({
 }: AuthorizationViewProps) {
   const unavailable = error === "unavailable";
   const consent = authorization !== undefined;
+  let redirectOrigin: string | null = null;
+  if (authorization) {
+    try {
+      redirectOrigin = new URL(authorization.redirectUri).origin;
+    } catch {
+      redirectOrigin = null;
+    }
+  }
 
   function requestFields() {
     if (!authorization) return null;
@@ -61,6 +69,18 @@ export function AuthorizationView({
                 </p>
                 <h1>Allow {authorization.clientName} to access this resource?</h1>
                 <p>{authorization.resource}</p>
+                {authorization.publicClient ? (
+                  <p>
+                    <strong>Unverified third-party application.</strong> Only approve if you
+                    initiated this request.
+                  </p>
+                ) : null}
+                {redirectOrigin ? (
+                  <p>
+                    After you allow access, you will be redirected to{" "}
+                    <code>{redirectOrigin}</code>.
+                  </p>
+                ) : null}
                 <p>It is requesting these permissions:</p>
                 <ul>
                   {authorization.scopes.map((scope) => (

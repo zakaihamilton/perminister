@@ -49,7 +49,39 @@ export function safeDashboardReturnPath(
 const PUBLIC_ORIGIN_HOST_HEADER = "x-perminister-public-host";
 const PUBLIC_ORIGIN_PROTOCOL_HEADER = "x-perminister-public-proto";
 
+function trustsWriteProxyHeaders(): boolean {
+  if (process.env.PERMINISTER_DEPLOYMENT_PROFILE === "self-hosted") return false;
+  return (
+    process.env.PERMINISTER_WRITER_MODE === "true" ||
+    (process.env.NODE_ENV === "production" && process.env.VERCEL !== "1")
+  );
+}
+
+function configuredSelfHostedOrigin(): string | null {
+  if (process.env.PERMINISTER_DEPLOYMENT_PROFILE !== "self-hosted") return null;
+  const configured = process.env.PERMINISTER_PUBLIC_ORIGIN?.trim();
+  if (!configured) return null;
+  try {
+    const origin = new URL(configured);
+    if (
+      (origin.protocol !== "https:" && origin.protocol !== "http:") ||
+      (process.env.NODE_ENV === "production" && origin.protocol !== "https:") ||
+      origin.pathname !== "/" ||
+      origin.search ||
+      origin.hash ||
+      origin.username ||
+      origin.password
+    ) {
+      return null;
+    }
+    return origin.origin;
+  } catch {
+    return null;
+  }
+}
+
 function getProxyPublicOrigin(request: Request): string | null {
+  if (!trustsWriteProxyHeaders()) return null;
   const host = request.headers.get(PUBLIC_ORIGIN_HOST_HEADER);
   const protocol = request.headers.get(PUBLIC_ORIGIN_PROTOCOL_HEADER);
   if (!host || (protocol !== "http" && protocol !== "https")) return null;
@@ -73,7 +105,13 @@ function getProxyPublicOrigin(request: Request): string | null {
 }
 
 function publicRequestOrigin(request: Request): string {
-  const host = request.headers.get(PUBLIC_ORIGIN_HOST_HEADER) ?? request.headers.get("host");
+  const selfHostedOrigin = configuredSelfHostedOrigin();
+  if (selfHostedOrigin) return selfHostedOrigin;
+
+  const trustedProxy = trustsWriteProxyHeaders();
+  const host =
+    (trustedProxy ? request.headers.get(PUBLIC_ORIGIN_HOST_HEADER) : null) ??
+    request.headers.get("host");
 
   for (const sourceHeader of [request.headers.get("origin"), request.headers.get("referer")]) {
     if (!sourceHeader) continue;
@@ -119,8 +157,11 @@ export function isSameOriginBrowserRequest(request: Request): boolean {
   try {
     const source = new URL(originHeader ?? refererHeader!);
     const requestUrl = new URL(request.url);
-    const publicProtocol = request.headers.get(PUBLIC_ORIGIN_PROTOCOL_HEADER);
-    const host = request.headers.get(PUBLIC_ORIGIN_HOST_HEADER) ?? request.headers.get("host");
+    const trustedProxy = trustsWriteProxyHeaders();
+    const publicProtocol = trustedProxy ? request.headers.get(PUBLIC_ORIGIN_PROTOCOL_HEADER) : null;
+    const host =
+      (trustedProxy ? request.headers.get(PUBLIC_ORIGIN_HOST_HEADER) : null) ??
+      request.headers.get("host");
     const protocol = publicProtocol ?? requestUrl.protocol.slice(0, -1);
     return (
       !!host &&

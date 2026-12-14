@@ -16,7 +16,7 @@ import { sameEmailIdentity } from "../email-identity";
 import { processLocalLoginThrottle } from "../login-throttle";
 import { authMutationQueue } from "../mutation-queue";
 import { withRequestPerformanceSpan } from "../performance";
-import { rehashAfterLogin } from "./core";
+import { hasActiveConsumerProductEntitlement, rehashAfterLogin } from "./core";
 import { createPasswordCredential, equalHex, hashHex, verifyPassword } from "./passwords";
 import {
   loadRecord,
@@ -30,6 +30,7 @@ import {
   canonicalEmail,
   consumerProductState,
   InvalidAuthActionError,
+  isAdministrator,
   normalizedPersonName,
   normalizeProductUsername,
 } from "./validators";
@@ -182,9 +183,19 @@ export async function signInWithExternalIdentity(input: {
       }
 
       const now = new Date().toISOString();
+      const wasUnverified =
+        !existingSubject.emailVerifiedAt && !existingSubject.emailVerificationExempt;
       const linked: SubjectRecord = {
         ...existingSubject,
         emailVerifiedAt: existingSubject.emailVerifiedAt ?? now,
+        ...(wasUnverified
+          ? {
+              passwordCredential: null,
+              passwordChangeRequired: false,
+              legacyProductPasswordCredentials: [],
+              authVersion: existingSubject.authVersion + 1,
+            }
+          : {}),
         externalIdentities: [...(existingSubject.externalIdentities ?? []), identity],
         updatedAt: now,
       };
@@ -406,6 +417,28 @@ export async function issueRecoveryAction(
   const subject = await authMutationQueue.run(() => loadSubjectByEmailUnlocked(email));
   if (!subject) return null;
   return issueEmailAction(subject.subjectId, "recover-password");
+}
+
+export async function issueConsumerRecoveryAction(
+  emailInput: string,
+  productId: string,
+  clientId: string,
+): Promise<{ email: string; token: string } | null> {
+  const email = canonicalEmail(emailInput);
+  const eligibleSubjectId = await authMutationQueue.read(async () => {
+    const subject = await loadSubjectByEmailUnlocked(email);
+    if (!subject || subject.status !== "active" || !subject.primaryEmail) return null;
+    if (isAdministrator(subject)) return null;
+    const entitled = await hasActiveConsumerProductEntitlement(
+      subject.subjectId,
+      productId,
+      clientId,
+      subject,
+    );
+    return entitled ? subject.subjectId : null;
+  });
+  if (!eligibleSubjectId) return null;
+  return issueEmailAction(eligibleSubjectId, "recover-password");
 }
 
 export async function completeRequiredPasswordChange(

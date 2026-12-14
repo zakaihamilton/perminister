@@ -343,7 +343,7 @@ export async function registerOAuthClient(
   if (clientName.length > 80 || /[\u0000-\u001f\u007f]/.test(clientName)) {
     throw new Error("Enter a client name up to 80 characters.");
   }
-  const redirectUris = normalizeOAuthRedirectUriList(redirectUrisInput, "redirect URIs");
+  const redirectUris = normalizeOAuthUriList(redirectUrisInput, "redirect URIs");
   if (!redirectUris.length) throw new Error("Register at least one redirect URI.");
   const scopes = scopesInput ? parseOAuthScopeList(scopesInput.join(" ")) : [];
   const now = new Date().toISOString();

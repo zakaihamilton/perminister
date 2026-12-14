@@ -19,6 +19,12 @@ import {
 const PUBLIC_ORIGIN_HOST_HEADER = "x-perminister-public-host";
 const PUBLIC_ORIGIN_PROTOCOL_HEADER = "x-perminister-public-proto";
 const PROXY_CLIENT_IP_HEADER = "x-perminister-client-ip";
+const INTERNAL_PROXY_HEADERS = [
+  PUBLIC_ORIGIN_HOST_HEADER,
+  PUBLIC_ORIGIN_PROTOCOL_HEADER,
+  PROXY_CLIENT_IP_HEADER,
+  WRITE_PROXY_SECRET_HEADER,
+] as const;
 const RELEASE_ID_HEADER = "x-perminister-release-id";
 const RELEASE_MISMATCH_HEADER = "x-perminister-release-mismatch";
 const ACTION_NOT_FOUND_HEADER = "x-nextjs-action-not-found";
@@ -42,17 +48,25 @@ const CLIENT_IP_HEADERS = [
 const HEALTH_PATHS = new Set(["/api/health", "/api/ready", "/api/live"]);
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 const CONTENT_SECURITY_POLICY_HEADER = "Content-Security-Policy";
-const BASE_CONTENT_SECURITY_POLICY = "frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+const BASE_CONTENT_SECURITY_POLICY =
+  "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'";
 
 function errorResponse(status: number, error: string, extraHeaders?: HeadersInit): Response {
   return Response.json({ error }, { status, headers: { ...NO_STORE_HEADERS, ...extraHeaders } });
 }
 
 function isWriterRuntime(): boolean {
+  if (process.env.PERMINISTER_DEPLOYMENT_PROFILE === "self-hosted") return false;
   return (
     process.env.PERMINISTER_WRITER_MODE === "true" ||
     (process.env.NODE_ENV === "production" && process.env.VERCEL !== "1")
   );
+}
+
+function nextWithSanitizedRequestHeaders(request: NextRequest): NextResponse {
+  const headers = new Headers(request.headers);
+  for (const name of INTERNAL_PROXY_HEADERS) headers.delete(name);
+  return NextResponse.next({ request: { headers } });
 }
 
 async function readFormReturnTo(request: NextRequest): Promise<string | null | undefined> {
@@ -347,15 +361,14 @@ async function proxyWrite(request: NextRequest, method = request.method): Promis
 
 export async function proxy(request: NextRequest): Promise<Response> {
   if (process.env.PERMINISTER_DEPLOYMENT_PROFILE === "self-hosted") {
+    const response = nextWithSanitizedRequestHeaders(request);
     if (request.nextUrl.pathname === "/oauth/authorize" && request.method === "GET") {
-      const response = NextResponse.next();
       const contentSecurityPolicy = await consumerAuthorizationPolicy(request);
       if (contentSecurityPolicy) {
         response.headers.set(CONTENT_SECURITY_POLICY_HEADER, contentSecurityPolicy);
       }
-      return response;
     }
-    return NextResponse.next();
+    return response;
   }
 
   if (
@@ -379,7 +392,7 @@ export async function proxy(request: NextRequest): Promise<Response> {
       return proxyWrite(request, "GET");
     }
 
-    const response = NextResponse.next();
+    const response = nextWithSanitizedRequestHeaders(request);
     const contentSecurityPolicy = await consumerAuthorizationPolicy(request);
     if (contentSecurityPolicy) {
       response.headers.set(CONTENT_SECURITY_POLICY_HEADER, contentSecurityPolicy);
@@ -400,7 +413,7 @@ export async function proxy(request: NextRequest): Promise<Response> {
   }
 
   if (hostedVercel) {
-    if (isReadMethod(request.method)) return NextResponse.next();
+    if (isReadMethod(request.method)) return nextWithSanitizedRequestHeaders(request);
     const clientReleaseId = request.headers.get("x-deployment-id");
     const currentReleaseId = currentDeploymentId();
     if (
@@ -425,7 +438,7 @@ export async function proxy(request: NextRequest): Promise<Response> {
     if (shouldUseLocalWriteProxy) return proxyWrite(request);
   }
 
-  return NextResponse.next();
+  return nextWithSanitizedRequestHeaders(request);
 }
 
 export const config = {

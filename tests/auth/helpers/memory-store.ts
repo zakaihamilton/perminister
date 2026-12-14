@@ -299,6 +299,20 @@ export function seedAuthorizationData(store: MemoryStore) {
     updatedAt: now,
   } as AuthRecord);
   store.seed({
+    kind: "product",
+    schemaVersion: 1,
+    productRecordId: ROLE_PRODUCT_RECORD_ID as never,
+    organizationId: ORGANIZATION_ID as never,
+    productId: SCOPE.productId as never,
+    name: "Atlas",
+    description: "",
+    websiteUrl: "https://atlas.example.com",
+    iconUrl: "",
+    createdBySubjectId: SUBJECT_ID as never,
+    createdAt: now,
+    updatedAt: now,
+  } as AuthRecord);
+  store.seed({
     kind: "organization-membership",
     schemaVersion: 1,
     organizationMembershipId: ORG_MEMBERSHIP_ID as never,

@@ -2,7 +2,12 @@ import { readConsumerJsonBody, requireConsumerClient } from "@/lib/auth/consumer
 import { isJsonObject, NO_STORE_HEADERS } from "@/lib/auth/http";
 import { sendVerificationEmail } from "@/lib/auth/mail";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
-import { findAccountByEmail, issueEmailAction, registerAccount } from "@/lib/auth/service";
+import {
+  consumeEmailVerificationRateLimit,
+  findAccountByEmail,
+  issueEmailAction,
+  registerAccount,
+} from "@/lib/auth/service";
 
 export const runtime = "nodejs";
 
@@ -58,6 +63,17 @@ export const POST = withApiRoutePerformance(
             "Provide a valid email address, a password between 15 and 256 characters, and optional names up to 80 characters.",
         },
         { status: 400, headers: NO_STORE_HEADERS },
+      );
+    }
+
+    try {
+      if (!(await consumeEmailVerificationRateLimit(body.email, `client:${client.clientId}`, 300))) {
+        return Response.json({ accepted: true }, { status: 202, headers: NO_STORE_HEADERS });
+      }
+    } catch {
+      return Response.json(
+        { error: "Registration is temporarily unavailable." },
+        { status: 503, headers: NO_STORE_HEADERS },
       );
     }
 

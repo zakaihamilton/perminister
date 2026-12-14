@@ -1,5 +1,11 @@
 import { getCurrentSession, listOrganizationsForSubject } from "@/lib/auth/service";
-import { isJsonObject, isSameOriginBrowserRequest, NO_STORE_HEADERS } from "@/lib/auth/http";
+import {
+  isJsonObject,
+  isSameOriginBrowserRequest,
+  NO_STORE_HEADERS,
+  RequestBodyTooLargeError,
+  readBoundedJson,
+} from "@/lib/auth/http";
 import { rememberLastSelectedOrganization } from "@/lib/auth/organization-preference";
 
 export const runtime = "nodejs";
@@ -13,9 +19,9 @@ export async function POST(request: Request): Promise<Response> {
 
   let body: unknown;
   try {
-    body = await request.json();
-  } catch {
-    return emptyResponse(400);
+    body = await readBoundedJson(request, 4 * 1024);
+  } catch (error) {
+    return emptyResponse(error instanceof RequestBodyTooLargeError ? 413 : 400);
   }
   if (!isJsonObject(body) || typeof body.organizationId !== "string") {
     return emptyResponse(400);
