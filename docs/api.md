@@ -68,17 +68,17 @@ generic `202` response. Oversized bodies return `413`, and other content types r
 
 Consumer authentication endpoints are called by the application backend:
 
-| Method   | Route                                   | Purpose                                                                |
-| -------- | --------------------------------------- | ---------------------------------------------------------------------- |
-| `POST`   | `/api/auth/consumer/register`           | Create a central account and request email verification                |
-| `POST`   | `/api/auth/consumer/login`              | Deprecated direct-password flow; disabled by default                   |
-| `POST`   | `/api/auth/consumer/token`              | Compatibility exchange for authorization codes issued before migration |
-| `GET`    | `/api/auth/consumer/session`            | Validate a session and return current account and organization access  |
-| `DELETE` | `/api/auth/consumer/session`            | Revoke the current app session                                         |
-| `POST`   | `/api/auth/consumer/email-verification` | Request or complete email verification                                 |
-| `POST`   | `/api/auth/consumer/password-recovery`  | Request or complete password recovery                                  |
-| `PATCH`  | `/api/auth/consumer/password`           | Change a password for the current session                              |
-| `POST`   | `/api/auth/consumer/password/setup`     | Complete required first-login password setup for password-proxy clients |
+| Method   | Route                                   | Purpose                                                                  |
+| -------- | --------------------------------------- | ------------------------------------------------------------------------ |
+| `POST`   | `/api/auth/consumer/register`           | Create a central account and request email verification                  |
+| `POST`   | `/api/auth/consumer/login`              | Deprecated direct-password flow; disabled by default                     |
+| `POST`   | `/api/auth/consumer/token`              | Compatibility exchange for authorization codes issued before migration   |
+| `GET`    | `/api/auth/consumer/session`            | Validate a session and return current account and organization access    |
+| `DELETE` | `/api/auth/consumer/session`            | Revoke the current app session                                           |
+| `POST`   | `/api/auth/consumer/email-verification` | Request or complete email verification                                   |
+| `POST`   | `/api/auth/consumer/password-recovery`  | Request or complete password recovery                                    |
+| `PATCH`  | `/api/auth/consumer/password`           | Change a password for the current session                                |
+| `POST`   | `/api/auth/consumer/password/setup`     | Complete required first-login password setup for password-proxy clients  |
 
 ### Sign in with Perminister
 
