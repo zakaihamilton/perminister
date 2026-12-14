@@ -11,6 +11,7 @@ export function normalizeOAuthUri(value: string, label: string): string {
     parsed.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
   if (
     (parsed.protocol !== "https:" && !localHttp) ||
+    parsed.hostname.includes("*") ||
     parsed.username ||
     parsed.password ||
     parsed.hash

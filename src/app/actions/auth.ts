@@ -17,8 +17,11 @@ import {
 import {
   acceptOrganizationInvitation,
   completeEmailAction,
+  consumeEmailVerificationRateLimit,
+  consumeRegistrationRequestRateLimit,
   createSession,
   getCurrentSession,
+  hasActiveInvitationForEmail,
   issueEmailAction,
   issueRecoveryAction,
   registerAccount,
@@ -51,6 +54,14 @@ export async function registerAction(formData: FormData): Promise<void> {
   }
   if (password !== firstValue(formData, "confirmPassword"))
     redirect(`/register?error=password-mismatch${invitationQuery}${nextQuery}`);
+  const requestHeaders = await headers();
+  try {
+    if (!(await consumeRegistrationRequestRateLimit(passwordRecoveryRequesterKey(requestHeaders)))) {
+      redirect(`/register?notice=registration-requested${invitationQuery}${nextQuery}`);
+    }
+  } catch {
+    redirect(`/register?error=registration-unavailable${invitationQuery}${nextQuery}`);
+  }
   let subject;
   try {
     subject = await registerAccount(
@@ -64,20 +75,24 @@ export async function registerAction(formData: FormData): Promise<void> {
     );
   } catch (error) {
     const message = publicActionError(error);
-    if (message.startsWith("An account with") && !invitationToken) {
-      redirect(`/register?notice=registration-requested${invitationQuery}${nextQuery}`);
+    if (message.startsWith("An account with")) {
+      const validInvitation =
+        invitationToken !== "" &&
+        (await hasActiveInvitationForEmail(invitationToken, email).catch(() => false));
+      if (!validInvitation) {
+        redirect(`/register?notice=registration-requested${invitationQuery}${nextQuery}`);
+      }
+      redirect(`/register?error=account-exists${invitationQuery}${nextQuery}`);
     }
-    const code = message.startsWith("An account with")
-      ? "account-exists"
-      : message.startsWith("That System Concepts ID")
-        ? "systemconcepts-id-in-use"
-        : message.startsWith("Enter a valid email")
-          ? "invalid-email"
-          : message.startsWith("First name") || message.startsWith("Last name")
-            ? "invalid-name"
-            : message.startsWith("Use a password") || message.startsWith("Password must")
-              ? "password-policy"
-              : "registration-unavailable";
+    const code = message.startsWith("That System Concepts ID")
+      ? "systemconcepts-id-in-use"
+      : message.startsWith("Enter a valid email")
+        ? "invalid-email"
+        : message.startsWith("First name") || message.startsWith("Last name")
+          ? "invalid-name"
+          : message.startsWith("Use a password") || message.startsWith("Password must")
+            ? "password-policy"
+            : "registration-unavailable";
     redirect(`/register?error=${code}${invitationQuery}${nextQuery}`);
   }
 
@@ -103,7 +118,7 @@ export async function registerAction(formData: FormData): Promise<void> {
   }
 
   if (isMailDeliveryConfigured()) {
-    const origin = browserOriginFromHeaders(await headers());
+    const origin = browserOriginFromHeaders(requestHeaders);
     after(async () => {
       try {
         const verification = await issueEmailAction(subject.subjectId, "verify-email");
@@ -124,11 +139,22 @@ export async function requestVerificationAction(formData: FormData): Promise<voi
   if (!current) redirect("/login");
   if (current.subject.emailVerifiedAt) redirect(`${returnTo}?notice=email-already-verified`);
   if (!isMailDeliveryConfigured()) redirect(`${returnTo}?notice=mail-not-configured`);
+  const requestHeaders = await headers();
+  let allowed: boolean;
+  try {
+    allowed = await consumeEmailVerificationRateLimit(
+      current.subject.primaryEmail ?? current.subject.subjectId,
+      passwordRecoveryRequesterKey(requestHeaders),
+    );
+  } catch {
+    redirect(`${returnTo}?notice=verification-delivery-failed`);
+  }
+  if (!allowed) redirect(`${returnTo}?notice=verification-sent`);
   let verification: { email: string; token: string } | null = null;
   try {
     verification = await issueEmailAction(current.subject.subjectId, "verify-email");
     if (verification) {
-      const origin = browserOriginFromHeaders(await headers());
+      const origin = browserOriginFromHeaders(requestHeaders);
       await sendVerificationEmail(verification.email, verification.token, { origin });
     }
   } catch {

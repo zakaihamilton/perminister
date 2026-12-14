@@ -62,6 +62,22 @@ describe("process-local mutation coordination", () => {
     ).toBe("ip:203.0.113.99");
   });
 
+  it("ignores spoofed cloud and internal IP headers in self-hosted mode unless explicitly configured", () => {
+    vi.stubEnv("PERMINISTER_DEPLOYMENT_PROFILE", "self-hosted");
+    const headers = new Headers({
+      "x-perminister-client-ip": "198.51.100.10",
+      "x-vercel-forwarded-for": "198.51.100.11",
+      "cf-connecting-ip": "198.51.100.12",
+      "x-real-ip": "198.51.100.13",
+      "x-forwarded-for": "198.51.100.1, 203.0.113.55",
+    });
+    expect(passwordRecoveryRequesterKey(headers)).toBe("ip:203.0.113.55");
+
+    vi.stubEnv("PERMINISTER_TRUSTED_PROXY_HEADER", "x-real-ip");
+    expect(passwordRecoveryRequesterKey(headers)).toBe("ip:198.51.100.13");
+    vi.unstubAllEnvs();
+  });
+
   it("enforces per-email recovery limits and evicts single-hit email buckets under flood", async () => {
     await expect(
       consumePasswordRecoveryRateLimit("victim@example.com", "ip:203.0.113.1"),

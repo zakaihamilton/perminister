@@ -14,9 +14,15 @@ on:
       - src/app/actions/**
       - src/app/api/**
       - src/app/auth/google/callback/**
+      - src/app/auth/oidc/callback/**
       - src/app/login/submit/**
       - src/app/logout/submit/**
       - src/app/oauth/authorize/action.ts
+      - src/app/oauth/authorize/page.tsx
+      - src/app/oauth/token/**
+      - src/app/oauth/register/**
+      - src/app/oauth/introspect/**
+      - src/components/authorization-view.tsx
       - src/lib/**
       - src/proxy.ts
       - tsconfig.json

@@ -145,8 +145,13 @@ describe("bearer authorization", () => {
     await expect(service.authorizeApiKey(TOKEN, request)).resolves.toMatchObject({
       authorized: true,
     });
-    expect(store.objectReads).toBe(4);
+    expect(store.objectReads).toBe(5);
     expect(store.listRequests).toBe(0);
+  });
+
+  it("denies user API key authorization when the product is missing or mid-move", async () => {
+    store.records.delete(store.key("product", "99999999-9999-4999-8999-999999999999"));
+    await expect(service.authorizeApiKey(TOKEN, request)).resolves.toEqual({ authorized: false });
   });
 
   it("does not treat a product role as an API action grant", async () => {

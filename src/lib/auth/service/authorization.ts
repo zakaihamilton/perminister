@@ -13,7 +13,6 @@ import { equalHex, hashHex } from "./passwords";
 import {
   loadApprovedOrganizationUnlocked,
   loadRecord,
-  requireOrganizationProductUnlocked,
   store,
 } from "./persistence";
 import { getSessionFromToken } from "./sessions";
@@ -87,6 +86,14 @@ function parseApiKeyId(token: string): ApiKeyId | null {
   }
 }
 
+async function hasActiveOrganizationProductUnlocked(
+  organizationId: string,
+  productId: string,
+): Promise<boolean> {
+  const product = await store().readProduct(organizationId, productId);
+  return Boolean(product && !product.pendingMove);
+}
+
 export async function authorizeApiKey(
   token: string,
   input: AuthorizationRequest,
@@ -121,18 +128,18 @@ export async function authorizeApiKey(
       return { authorized: false };
     }
     return authMutationQueue.run(async () => {
-      const [organization, productMembership] = await Promise.all([
+      const [organization, productMembership, hasProduct] = await Promise.all([
         loadApprovedOrganizationUnlocked(scope.organizationId),
         store().readOrganizationMembership(
           scope.organizationId,
           currentSession.subject.subjectId,
           scope.productId,
         ),
+        hasActiveOrganizationProductUnlocked(scope.organizationId, scope.productId),
       ]);
-      if (!organization || !productMembership || productMembership.status !== "active") {
+      if (!organization || !hasProduct || !productMembership || productMembership.status !== "active") {
         return { authorized: false };
       }
-      await requireOrganizationProductUnlocked(scope.organizationId, scope.productId, true);
       const authorized = productMembershipHasPermission(productMembership, scope, action);
       return authorized
         ? { authorized: true, subjectId: currentSession.subject.subjectId }
@@ -151,11 +158,14 @@ export async function authorizeApiKey(
   )
     return { authorized: false };
   if (key.owner.kind === "service") {
-    const [principal] = await Promise.all([
+    const [principal, organization, hasProduct] = await Promise.all([
       loadRecord("service-principal", key.owner.servicePrincipalId),
-      requireOrganizationProductUnlocked(scope.organizationId, scope.productId, true),
+      loadApprovedOrganizationUnlocked(scope.organizationId),
+      hasActiveOrganizationProductUnlocked(scope.organizationId, scope.productId),
     ]);
     if (
+      !organization ||
+      !hasProduct ||
       !principal ||
       principal.record.status !== "active" ||
       principal.record.organizationId !== scope.organizationId ||
@@ -168,10 +178,11 @@ export async function authorizeApiKey(
       servicePrincipalId: principal.record.servicePrincipalId,
     };
   }
-  const [subject, organization, productMembership] = await Promise.all([
+  const [subject, organization, productMembership, hasProduct] = await Promise.all([
     loadRecord("subject", key.owner.subjectId),
     loadApprovedOrganizationUnlocked(scope.organizationId),
     store().readOrganizationMembership(scope.organizationId, key.owner.subjectId, scope.productId),
+    hasActiveOrganizationProductUnlocked(scope.organizationId, scope.productId),
   ]);
   if (!subject || subject.record.status !== "active" || !isEmailVerifiedOrExempt(subject.record)) {
     return { authorized: false };
@@ -179,7 +190,7 @@ export async function authorizeApiKey(
   if (consumerProductState(subject.record, scope.productId).status !== "active") {
     return { authorized: false };
   }
-  if (!organization) return { authorized: false };
+  if (!organization || !hasProduct) return { authorized: false };
   if (!productMembership || productMembership.status !== "active") return { authorized: false };
   const authorized = productMembershipHasPermission(productMembership, scope, action);
   return authorized

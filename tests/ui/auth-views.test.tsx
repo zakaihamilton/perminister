@@ -23,6 +23,31 @@ describe("authorization and invitation views", () => {
     expect(screen.getByRole("heading", { name: "Sign-in temporarily unavailable" })).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("Return to the product and try again");
   });
+  it("displays the redirect destination and unverified warning for public OAuth clients", () => {
+    render(
+      <AuthorizationView
+        error=""
+        signedInAs="alex@example.test"
+        authorization={{
+          clientId: "11111111-1111-4111-8111-111111111111",
+          consumerClientId: "22222222-2222-4222-8222-222222222222" as never,
+          clientName: "Third-Party CLI",
+          publicClient: true,
+          redirectUri: "https://cli.thirdparty.example/callback",
+          resource: "https://mcp.example.com/mcp/default",
+          responseType: "code",
+          state: "s".repeat(43),
+          nonce: null,
+          scope: "sentry8:project:read",
+          scopes: ["sentry8:project:read"],
+          prompt: null,
+          codeChallenge: "c".repeat(43),
+        }}
+      />,
+    );
+    expect(screen.getByText(/Unverified third-party application/i)).toBeTruthy();
+    expect(screen.getByText("https://cli.thirdparty.example")).toBeTruthy();
+  });
   it("renders the signed-in invitation form and preserves its action", () => {
     render(
       <InvitationView

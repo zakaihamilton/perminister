@@ -510,6 +510,32 @@ export async function revokeProductInvitation(
   );
 }
 
+export async function hasActiveInvitationForEmail(
+  token: string,
+  emailInput: string,
+): Promise<boolean> {
+  const match = /^([0-9a-f-]{36})\.([A-Za-z0-9_-]{43})$/i.exec(token.trim());
+  if (!match) return false;
+  let email: string;
+  try {
+    assertOpaqueId(match[1]);
+    email = canonicalEmail(emailInput);
+  } catch {
+    return false;
+  }
+  return authMutationQueue.read(async () => {
+    const current = await loadRecord("organization-invitation", match[1]);
+    return Boolean(
+      current &&
+        !current.record.consumedAt &&
+        !current.record.revokedAt &&
+        Date.parse(current.record.expiresAt) > Date.now() &&
+        sameEmailIdentity(current.record.email, email) &&
+        equalHex(current.record.verifierDigestHex, hashHex(token.trim())),
+    );
+  });
+}
+
 export async function acceptOrganizationInvitation(
   subjectId: SubjectId,
   token: string,

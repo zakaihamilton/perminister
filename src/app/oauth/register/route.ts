@@ -1,6 +1,6 @@
 import { passwordRecoveryRequesterKey } from "@/lib/auth/coordination";
 import { isJsonRequest, NO_STORE_HEADERS, RequestBodyTooLargeError, readBoundedJson } from "@/lib/auth/http";
-import { normalizeOAuthRedirectUriList, parseOAuthScopeList } from "@/lib/auth/oauth-uris";
+import { normalizeOAuthUriList, parseOAuthScopeList } from "@/lib/auth/oauth-uris";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
 import { consumeOAuthClientRegistrationRateLimit, registerOAuthClient } from "@/lib/auth/service";
 
@@ -57,7 +57,7 @@ export const POST = withApiRoutePerformance(
     }
     let normalizedRedirectUris: string[];
     try {
-      normalizedRedirectUris = normalizeOAuthRedirectUriList(redirectUris, "redirect URIs");
+      normalizedRedirectUris = normalizeOAuthUriList(redirectUris, "redirect URIs");
     } catch {
       return response({ error: "invalid_redirect_uri" }, 400);
     }

@@ -1,8 +1,12 @@
-import { readConsumerJsonBody, requireConsumerClient } from "@/lib/auth/consumer-route";
+import {
+  consumeConsumerVerificationQuota,
+  readConsumerJsonBody,
+  requireConsumerClient,
+  sendConsumerVerificationIfNeeded,
+} from "@/lib/auth/consumer-route";
 import { isJsonObject, NO_STORE_HEADERS } from "@/lib/auth/http";
-import { sendVerificationEmail } from "@/lib/auth/mail";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
-import { findAccountByEmail, issueEmailAction, registerAccount } from "@/lib/auth/service";
+import { registerAccount } from "@/lib/auth/service";
 
 export const runtime = "nodejs";
 
@@ -23,19 +27,6 @@ function validRegistration(
     isOptionalName("firstName") &&
     isOptionalName("lastName")
   );
-}
-
-async function sendVerificationIfNeeded(
-  email: string,
-  appOrigin: string | null,
-  appName: string,
-): Promise<void> {
-  const subject = await findAccountByEmail(email);
-  if (!subject || subject.status !== "active" || subject.emailVerifiedAt) return;
-  const action = await issueEmailAction(subject.subjectId, "verify-email");
-  if (action) {
-    await sendVerificationEmail(action.email, action.token, { appOrigin, appName });
-  }
 }
 
 export const POST = withApiRoutePerformance(
@@ -62,6 +53,17 @@ export const POST = withApiRoutePerformance(
     }
 
     try {
+      if (!(await consumeConsumerVerificationQuota(body.email, client.clientId))) {
+        return Response.json({ accepted: true }, { status: 202, headers: NO_STORE_HEADERS });
+      }
+    } catch {
+      return Response.json(
+        { error: "Registration is temporarily unavailable." },
+        { status: 503, headers: NO_STORE_HEADERS },
+      );
+    }
+
+    try {
       await registerAccount(body.email, body.password, {
         firstName: body.firstName,
         lastName: body.lastName,
@@ -83,7 +85,7 @@ export const POST = withApiRoutePerformance(
     }
 
     try {
-      await sendVerificationIfNeeded(body.email, client.appOrigin, client.appName);
+      await sendConsumerVerificationIfNeeded(body.email, client);
     } catch {
       // Keep the response identical for new and existing addresses.
     }

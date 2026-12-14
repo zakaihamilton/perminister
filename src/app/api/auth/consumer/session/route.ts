@@ -56,7 +56,9 @@ export const GET = withApiRoutePerformance(
       if (
         !current ||
         current.session.applicationClientId !== client.clientId ||
-        current.session.productId !== client.productId
+        current.session.productId !== client.productId ||
+        Boolean(current.session.resource) ||
+        Boolean(current.session.oauthClientId)
       ) {
         return Response.json({ authenticated: false }, { status: 401, headers: NO_STORE_HEADERS });
       }
@@ -135,7 +137,9 @@ export const DELETE = withApiRoutePerformance(
     if (
       current &&
       current.session.applicationClientId === client.clientId &&
-      current.session.productId === client.productId
+      current.session.productId === client.productId &&
+      !current.session.resource &&
+      !current.session.oauthClientId
     ) {
       try {
         await revokeSession(current.session.sessionId, current.subject.subjectId);

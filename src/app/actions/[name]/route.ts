@@ -64,6 +64,8 @@ import {
 import {
   isSameOriginBrowserRequest,
   publicRedirectResponse,
+  RequestBodyTooLargeError,
+  readBoundedRequestBody,
   safeDashboardReturnPath,
 } from "@/lib/auth/http";
 
@@ -139,6 +141,7 @@ const actions: Record<string, StableAction> = {
 };
 
 const noStoreHeaders = { "Cache-Control": "no-store" };
+const MAX_ACTION_FORM_BYTES = 64 * 1024;
 const refreshParam = "__perminister_action";
 
 function refreshDestination(request: Request): string {
@@ -192,8 +195,22 @@ export async function POST(request: Request, context: { params: Promise<{ name: 
 
   let formData: FormData;
   try {
-    formData = await request.formData();
-  } catch {
+    const bytes = await readBoundedRequestBody(request, MAX_ACTION_FORM_BYTES);
+    const headers = new Headers(request.headers);
+    headers.delete("content-length");
+    headers.delete("transfer-encoding");
+    formData = await new Request(request.url, {
+      method: request.method,
+      headers,
+      body: bytes,
+    }).formData();
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return Response.json(
+        { error: "Form submission is too large." },
+        { status: 413, headers: noStoreHeaders },
+      );
+    }
     return Response.json(
       { error: "Invalid form submission." },
       { status: 400, headers: noStoreHeaders },

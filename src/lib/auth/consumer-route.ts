@@ -10,12 +10,16 @@ import {
   RequestBodyTooLargeError,
   readBoundedJson,
 } from "./http";
+import { sendVerificationEmail } from "./mail";
 import { withApiRoutePerformance } from "./performance";
 import {
   type AuthenticatedSession,
   bootstrapProjectAdmin,
   bootstrapWorkspaceAdmin,
+  consumeEmailVerificationRateLimit,
+  findAccountByEmail,
   getSessionFromToken,
+  issueEmailAction,
 } from "./service";
 
 export interface ConsumerRequestContext {
@@ -62,7 +66,9 @@ export async function consumerRequestContext(
       !client ||
       !current ||
       current.session.applicationClientId !== client.clientId ||
-      current.session.productId !== client.productId
+      current.session.productId !== client.productId ||
+      Boolean(current.session.resource) ||
+      Boolean(current.session.oauthClientId)
     ) {
       return null;
     }
@@ -276,4 +282,26 @@ export function authenticationRequired(): Response {
     { error: "Authentication is required." },
     { status: 401, headers: NO_STORE_HEADERS },
   );
+}
+
+export async function consumeConsumerVerificationQuota(
+  email: string,
+  clientId: string,
+): Promise<boolean> {
+  return consumeEmailVerificationRateLimit(email, `client:${clientId}`, 300);
+}
+
+export async function sendConsumerVerificationIfNeeded(
+  email: string,
+  client: Pick<ConsumerClient, "appOrigin" | "appName">,
+): Promise<void> {
+  const subject = await findAccountByEmail(email);
+  if (!subject || subject.status !== "active" || subject.emailVerifiedAt) return;
+  const action = await issueEmailAction(subject.subjectId, "verify-email");
+  if (action) {
+    await sendVerificationEmail(action.email, action.token, {
+      appOrigin: client.appOrigin,
+      appName: client.appName,
+    });
+  }
 }

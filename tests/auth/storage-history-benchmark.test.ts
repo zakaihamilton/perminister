@@ -100,6 +100,22 @@ class ModeledSpacesStore {
     );
   }
 
+  async readProduct(organizationId: string, productId: string) {
+    this.objectReads += 1;
+    return (
+      [...this.records.values()]
+        .map((value) => value.record)
+        .find(
+          (record) =>
+            record.kind === "product" &&
+            record.organizationId === organizationId &&
+            record.productId === productId &&
+            !record.deletionStartedAt &&
+            !record.deletedAt,
+        ) ?? null
+    );
+  }
+
   async listEvents(aggregate: AuthEvent["aggregate"]) {
     this.listRequests += 1;
     const events = this.events.filter(
@@ -146,6 +162,20 @@ function seedAuthorizationData(store: ModeledSpacesStore) {
     schemaVersion: 1,
     organizationId: ORGANIZATION_ID as never,
     name: "Legacy Organization",
+    createdBySubjectId: SUBJECT_ID as never,
+    createdAt: now,
+    updatedAt: now,
+  } as AuthRecord);
+  store.seed({
+    kind: "product",
+    schemaVersion: 1,
+    productRecordId: "99999999-9999-4999-8999-999999999999" as never,
+    organizationId: ORGANIZATION_ID as never,
+    productId: SCOPE.productId as never,
+    name: "Atlas",
+    description: "",
+    websiteUrl: "https://atlas.example.com",
+    iconUrl: "",
     createdBySubjectId: SUBJECT_ID as never,
     createdAt: now,
     updatedAt: now,
@@ -220,7 +250,7 @@ describe("modeled Spaces authorization benchmark", () => {
     ({ authorizeApiKey } = await import("../../src/lib/auth/service"));
   });
 
-  it("keeps authorization at four direct reads with no list requests as history grows", async () => {
+  it("keeps authorization at five direct reads with no list requests as history grows", async () => {
     const results: Array<{
       eventHistory: number;
       averageLatencyMs: number;
@@ -253,7 +283,7 @@ describe("modeled Spaces authorization benchmark", () => {
     }
 
     console.info("Modeled Spaces authorization benchmark", JSON.stringify(results));
-    expect(results.every((result) => result.objectReadsPerRequest === 4)).toBe(true);
+    expect(results.every((result) => result.objectReadsPerRequest === 5)).toBe(true);
     expect(results.every((result) => result.listRequestsPerRequest === 0)).toBe(true);
   });
 });

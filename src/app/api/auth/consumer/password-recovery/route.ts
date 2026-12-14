@@ -11,6 +11,7 @@ import { isSentry8ConsumerClient } from "@/lib/auth/sentry8-consumer";
 import {
   completeEmailAction,
   InvalidAuthActionError,
+  issueConsumerRecoveryAction,
   issueRecoveryAction,
 } from "@/lib/auth/service";
 
@@ -86,7 +87,7 @@ export const POST = withApiRoutePerformance(
         return Response.json({ error: "Not found." }, { status: 404, headers: NO_STORE_HEADERS });
       }
       try {
-        const action = await issueRecoveryAction(email);
+        const action = await issueConsumerRecoveryAction(email, client.productId, client.clientId);
         return Response.json(
           {
             accepted: true,

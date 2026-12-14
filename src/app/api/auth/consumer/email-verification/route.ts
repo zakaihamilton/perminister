@@ -1,16 +1,12 @@
 import {
+  consumeConsumerVerificationQuota,
   invalidConsumerEmailResponse,
   requireConsumerClientJsonObjectBody,
+  sendConsumerVerificationIfNeeded,
 } from "@/lib/auth/consumer-route";
 import { NO_STORE_HEADERS } from "@/lib/auth/http";
-import { sendVerificationEmail } from "@/lib/auth/mail";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
-import {
-  completeEmailAction,
-  findAccountByEmail,
-  InvalidAuthActionError,
-  issueEmailAction,
-} from "@/lib/auth/service";
+import { completeEmailAction, InvalidAuthActionError } from "@/lib/auth/service";
 
 export const runtime = "nodejs";
 
@@ -52,15 +48,8 @@ export const POST = withApiRoutePerformance(
       return invalidConsumerEmailResponse();
     }
     try {
-      const subject = await findAccountByEmail(body.email);
-      if (subject && subject.status === "active" && !subject.emailVerifiedAt) {
-        const action = await issueEmailAction(subject.subjectId, "verify-email");
-        if (action) {
-          await sendVerificationEmail(action.email, action.token, {
-            appOrigin: client.appOrigin,
-            appName: client.appName,
-          });
-        }
+      if (await consumeConsumerVerificationQuota(body.email, client.clientId)) {
+        await sendConsumerVerificationIfNeeded(body.email, client);
       }
     } catch {
       // Do not reveal whether an email address belongs to an account.

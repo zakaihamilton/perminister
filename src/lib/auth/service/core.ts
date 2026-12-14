@@ -62,6 +62,36 @@ export async function consumeOAuthClientRegistrationRateLimit(
   );
 }
 
+export async function consumeRegistrationRequestRateLimit(
+  callerKey: string | null,
+): Promise<boolean> {
+  if (!callerKey?.trim()) return true;
+  return store().consumeRateLimit("register-ip", callerKey.trim(), 20, 15 * 60 * 1000);
+}
+
+export async function consumeEmailVerificationRateLimit(
+  email: string,
+  callerKey: string | null,
+  requesterLimit = 30,
+): Promise<boolean> {
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!normalizedEmail) return false;
+  const emailAllowed = await store().consumeRateLimit(
+    "verify-email",
+    normalizedEmail,
+    5,
+    60 * 60 * 1000,
+  );
+  if (!emailAllowed) return false;
+  if (!callerKey?.trim()) return true;
+  return store().consumeRateLimit(
+    "verify-requester",
+    callerKey.trim(),
+    requesterLimit,
+    60 * 60 * 1000,
+  );
+}
+
 export async function createAdminProvisionedSubject(
   email: string | null,
   password: string,
