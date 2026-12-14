@@ -54,6 +54,7 @@ export {
   InvalidConsumerAuthorizationScopeError,
 } from "./service/consumer-auth-codes";
 export {
+  type AdministratorOAuthClientRegistrationSummary,
   type ConsumerClientCredential,
   type ConsumerClientSummary,
   type ConsumerOAuthAuthorizationClient,
@@ -64,8 +65,11 @@ export {
   getOAuthAuthorizationClient,
   getOAuthClientRegistration,
   listConsumerClientsForProduct,
+  listOAuthClientRegistrationsForAdministrator,
   registerOAuthClient,
   revokeConsumerClient,
+  revokeExpiredOAuthClientRegistrationsForAdministrator,
+  revokeOAuthClientRegistrationForAdministrator,
   rotateConsumerClient,
   updateConsumerClient,
 } from "./service/consumer-clients";
@@ -178,7 +182,6 @@ export {
   assignProductRoleToExistingAccount,
   listProductMembers,
   removeProductMember,
-  repairSystemConceptsProductAccess,
   setProductMemberAccessRole,
   updateProductMemberRole,
 } from "./service/product-members";

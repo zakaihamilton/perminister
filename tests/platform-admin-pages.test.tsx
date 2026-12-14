@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   isAdministrator: vi.fn(),
   listOrganizationsForSubject: vi.fn(),
   listAccountsForAdministrator: vi.fn(),
+  listOAuthClientRegistrationsForAdministrator: vi.fn(),
   listPendingOrganizationsForAdministrator: vi.fn(),
   listPublicProductsForAdministrator: vi.fn(),
   previewLegacyAccessRetirement: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock("@/lib/auth/service", () => ({
   isAdministrator: mocks.isAdministrator,
   listOrganizationsForSubject: mocks.listOrganizationsForSubject,
   listAccountsForAdministrator: mocks.listAccountsForAdministrator,
+  listOAuthClientRegistrationsForAdministrator: mocks.listOAuthClientRegistrationsForAdministrator,
   listPendingOrganizationsForAdministrator: mocks.listPendingOrganizationsForAdministrator,
   listPublicProductsForAdministrator: mocks.listPublicProductsForAdministrator,
   previewLegacyAccessRetirement: mocks.previewLegacyAccessRetirement,
@@ -58,6 +60,9 @@ vi.mock("@/components/operations-sections", () => ({
       Legacy access section: {legacy.grants} grants, {legacy.keys} keys
     </section>
   ),
+  OAuthClientsSection: ({ clients }: { clients: unknown[] }) => (
+    <section data-section="oauth-clients">OAuth clients section: {clients.length}</section>
+  ),
   OperationsFeedback: ({ query }: { query: { error?: string; notice?: string } }) => (
     <div data-feedback>{query.notice ?? query.error}</div>
   ),
@@ -73,6 +78,7 @@ vi.mock("@/components/operations-sections", () => ({
 
 import PlatformAccountsPage from "@/app/dashboard/operations/accounts/page";
 import LegacyAccessPage from "@/app/dashboard/operations/legacy-access/page";
+import PlatformOAuthClientsPage from "@/app/dashboard/operations/oauth-clients/page";
 import OrganizationRequestsPage from "@/app/dashboard/operations/organization-requests/page";
 import OperationsPage from "@/app/dashboard/operations/page";
 import SharedProductsPage from "@/app/dashboard/operations/shared-products/page";
@@ -105,6 +111,12 @@ const sectionPages = [
     loader: mocks.listAccountsForAdministrator,
     marker: 'data-section="accounts"',
   },
+  {
+    title: "Registered OAuth clients",
+    render: () => PlatformOAuthClientsPage({ searchParams }),
+    loader: mocks.listOAuthClientRegistrationsForAdministrator,
+    marker: 'data-section="oauth-clients"',
+  },
 ] as const;
 
 describe("platform admin pages", () => {
@@ -113,6 +125,7 @@ describe("platform admin pages", () => {
     mocks.isAdministrator.mockReturnValue(true);
     mocks.listOrganizationsForSubject.mockResolvedValue([]);
     mocks.listAccountsForAdministrator.mockResolvedValue([]);
+    mocks.listOAuthClientRegistrationsForAdministrator.mockResolvedValue([]);
     mocks.listPendingOrganizationsForAdministrator.mockResolvedValue([]);
     mocks.listPublicProductsForAdministrator.mockResolvedValue([]);
     mocks.previewLegacyAccessRetirement.mockResolvedValue({ grants: 0, keys: 0 });
@@ -127,6 +140,7 @@ describe("platform admin pages", () => {
       ["/dashboard/operations/organization-requests", "Organization requests"],
       ["/dashboard/operations/legacy-access", "Remove older access"],
       ["/dashboard/operations/accounts", "Accounts"],
+      ["/dashboard/operations/oauth-clients", "Registered OAuth clients"],
       ["/dashboard/operations/activity", "Activity history"],
     ]) {
       expect(markup).toContain(`href="${href}"`);

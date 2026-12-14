@@ -3,9 +3,9 @@ import { passwordRecoveryRequesterKey } from "@/lib/auth/coordination";
 import { isJsonObject, NO_STORE_HEADERS } from "@/lib/auth/http";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
 import {
-  isSentry8ConsumerClient,
-  SENTRY8_PRODUCT_ID,
-} from "@/lib/auth/sentry8-consumer";
+  isConsumerPasswordProxyClient,
+  isConsumerPasswordProxyLoginEnabled,
+} from "@/lib/auth/consumer-password-proxy";
 import {
   authenticate,
   ConsumerProductAccessDeniedError,
@@ -43,15 +43,9 @@ export const POST = withApiRoutePerformance(
     const parsed = await requireConsumerClientJsonBody(request, 8 * 1024);
     if (parsed instanceof Response) return parsed;
     const { body, client } = parsed;
-    const isSentry8Product =
-      client.productId.trim().toLowerCase() === SENTRY8_PRODUCT_ID;
-    const isSentry8Client = isSentry8ConsumerClient(
-      client.clientId,
-      client.productId,
-    );
-    const passwordLoginEnabled = isSentry8Product
-      ? isSentry8Client &&
-        process.env.PERMINISTER_ENABLE_SENTRY8_CONSUMER_PASSWORD_LOGIN === "true"
+    const isPasswordProxyClient = isConsumerPasswordProxyClient(client.clientId);
+    const passwordLoginEnabled = isPasswordProxyClient
+      ? isConsumerPasswordProxyLoginEnabled()
       : process.env.PERMINISTER_ENABLE_LEGACY_CONSUMER_PASSWORD_LOGIN === "true";
     if (!passwordLoginEnabled) {
       return Response.json(
@@ -91,7 +85,7 @@ export const POST = withApiRoutePerformance(
     try {
       const identifier = body.identifier ?? body.email!;
       const subject = await authenticate(identifier, body.password, client.productId);
-      if (isSentry8Client && subject.passwordChangeRequired) {
+      if (isPasswordProxyClient && subject.passwordChangeRequired) {
         return Response.json(
           { error: "password_change_required" },
           { status: 403, headers: NO_STORE_HEADERS },

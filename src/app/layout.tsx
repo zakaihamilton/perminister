@@ -1,10 +1,12 @@
 // biome-ignore-all assist/source/organizeImports: CSS module import order defines cascade
+import { headers } from "next/headers";
 import Script from "next/script";
 import { getThemeBootstrapScript, ThemeProvider } from "panel-frame-ui";
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { ActionRefreshNotice } from "@/components/action-refresh-notice";
 import { UrlNoticeCleanser } from "@/components/url-notice-cleanser";
+import { CSP_NONCE_HEADER } from "@/lib/csp";
 import "./globals.css";
 import tokensAndBaseStyles from "./styles/tokens-and-base.module.css";
 import shellStyles from "./styles/shell.module.css";
@@ -33,12 +35,13 @@ export const metadata = {
     "A standalone identity and access service for consumer applications, including product-scoped permissions and API keys.",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  const nonce = (await headers()).get(CSP_NONCE_HEADER) ?? undefined;
   return (
     <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
         <meta name="referrer" content="no-referrer" />
-        <Script id="theme-bootstrap" strategy="beforeInteractive">
+        <Script id="theme-bootstrap" strategy="beforeInteractive" nonce={nonce}>
           {themeBootstrap}
         </Script>
       </head>

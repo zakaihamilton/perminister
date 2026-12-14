@@ -3,6 +3,7 @@ export interface OperationsQuery {
   page?: string | string[];
   error?: string;
   notice?: string;
+  pruned?: string;
   retired?: string;
   reason?: string;
 }

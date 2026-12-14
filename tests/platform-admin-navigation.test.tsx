@@ -20,6 +20,7 @@ describe("Platform admin navigation", () => {
     "/dashboard/operations/organization-requests",
     "/dashboard/operations/legacy-access",
     "/dashboard/operations/accounts",
+    "/dashboard/operations/oauth-clients",
     "/dashboard/operations/activity",
   ])("shows the active Platform admin link at %s", (pathname) => {
     mocks.usePathname.mockReturnValue(pathname);

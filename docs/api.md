@@ -78,7 +78,7 @@ Consumer authentication endpoints are called by the application backend:
 | `POST`   | `/api/auth/consumer/email-verification` | Request or complete email verification                                 |
 | `POST`   | `/api/auth/consumer/password-recovery`  | Request or complete password recovery                                  |
 | `PATCH`  | `/api/auth/consumer/password`           | Change a password for the current session                              |
-| `POST`   | `/api/auth/consumer/password/setup`     | Complete required Sentry8 first-login password setup                   |
+| `POST`   | `/api/auth/consumer/password/setup`     | Complete required first-login password setup for password-proxy clients |
 
 ### Sign in with Perminister
 
@@ -275,8 +275,9 @@ is `{"passwordChanged":true,"allSessionsRevoked":true}`. An incorrect current pa
 `403`; invalid input returns `400`, and a service error returns `503`. Password changes invalidate
 existing app sessions.
 
-`POST /api/auth/consumer/password/setup` is available only to the registered Sentry8 consumer
-client and does not require a session. It accepts `{"email":"person@example.com","currentPassword":"<temporary-password>","newPassword":"<new-password>"}`. The new password must be 8–256 characters. A successful response includes `passwordChanged:true`, a fresh `sessionToken`, and its expiry. Incorrect temporary credentials return `403`; a password setup that is no longer pending returns `409`. Pending Sentry8 accounts cannot obtain consumer sessions through password sign-in or authorization-code sign-in.
+`POST /api/auth/consumer/password/setup` is available only to consumer clients listed in
+`PERMINISTER_PASSWORD_PROXY_CLIENT_IDS` and does not require a session. It accepts
+`{"email":"person@example.com","currentPassword":"<temporary-password>","newPassword":"<new-password>"}`. The new password must be 8–256 characters. A successful response includes `passwordChanged:true`, a fresh `sessionToken`, and its expiry. Incorrect temporary credentials return `403`; a password setup that is no longer pending returns `409`. Accounts with pending password setup cannot obtain consumer sessions through password sign-in or authorization-code sign-in.
 
 Recovery requests are throttled per process: three requests per email per rolling hour and 300 per
 API client per rolling hour. First-party requests also have a 30-per-caller hourly limit when the
@@ -312,8 +313,9 @@ administrator has a product-scope grant that includes account management.
 
 For `POST`, send `organizationId`, `scopeKind`, `resourceId`, `role`, and an `email` or
 `username`. Include `password` to provision a new account; the password must be 15–256 characters.
-The Sentry8 client can also send `requirePasswordChange:true`; new accounts then remain blocked from
-Sentry8 sessions until they complete password setup. Member results expose this as `setupPending`.
+Configured password-proxy clients (`PERMINISTER_PASSWORD_PROXY_CLIENT_IDS`) can also send
+`requirePasswordChange:true`; new accounts then remain blocked from consumer sessions until they
+complete password setup. Member results expose this as `setupPending`.
 An existing central account keeps its current password even if a password is included; the response's
 `accountCreated` is `false` and the request only adds or updates the scoped membership. This lets an
 app attach an existing shared identity without resetting its credentials. Administrator-provisioned

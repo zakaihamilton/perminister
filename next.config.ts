@@ -12,6 +12,7 @@ const writerSourceFiles = [
   "pnpm-workspace.yaml",
   "tsconfig.json",
   "src/app/actions.ts",
+  "src/app/layout.tsx",
   "src/app/login/submit/route.ts",
   "src/app/auth/google/callback/route.ts",
   "src/app/auth/oidc/callback/route.ts",
@@ -72,10 +73,6 @@ if (process.env.VERCEL !== "1" && railwayPublicDomain) {
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
-  {
-    key: "Content-Security-Policy",
-    value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
-  },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   {
     key: "Permissions-Policy",
@@ -97,12 +94,6 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers: securityHeaders,
-      },
-      {
-        source: "/ui-preview/:path*",
-        headers: [
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'; form-action 'none'" },
-        ],
       },
     ];
   },

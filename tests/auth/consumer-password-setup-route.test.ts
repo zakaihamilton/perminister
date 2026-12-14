@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   consumePasswordRecoveryRateLimit: vi.fn(),
   client: {
     clientId: "11111111-1111-4111-8111-111111111111",
-    productId: "sentry8",
+    productId: "atlas",
     sessionLifetimeMs: 30 * 24 * 60 * 60 * 1000,
   },
 }));
@@ -22,9 +22,9 @@ vi.mock("@/lib/auth/coordination", () => ({
   passwordRecoveryRequesterKey: () => "ip:127.0.0.1",
   consumePasswordRecoveryRateLimit: mocks.consumePasswordRecoveryRateLimit,
 }));
-vi.mock("@/lib/auth/sentry8-consumer", () => ({
-  isSentry8ConsumerClient: (clientId: string, productId: string) =>
-    clientId === "11111111-1111-4111-8111-111111111111" && productId === "sentry8",
+vi.mock("@/lib/auth/consumer-password-proxy", () => ({
+  isConsumerPasswordProxyClient: (clientId: string) =>
+    clientId === "11111111-1111-4111-8111-111111111111",
 }));
 vi.mock("@/lib/auth/service", () => ({
   completeRequiredPasswordChange: mocks.completeRequiredPasswordChange,
@@ -53,7 +53,7 @@ describe("POST /api/auth/consumer/password/setup", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.client.clientId = "11111111-1111-4111-8111-111111111111";
-    mocks.client.productId = "sentry8";
+    mocks.client.productId = "atlas";
     mocks.consumePasswordRecoveryRateLimit.mockResolvedValue(true);
     mocks.completeRequiredPasswordChange.mockResolvedValue({
       subjectId: "22222222-2222-4222-8222-222222222222",
@@ -64,7 +64,7 @@ describe("POST /api/auth/consumer/password/setup", () => {
     });
   });
 
-  it("changes the password and returns a fresh session to the Sentry8 client", async () => {
+  it("changes the password and returns a fresh session to a configured password-proxy client", async () => {
     const response = await POST(setupRequest());
 
     expect(response.status).toBe(200);
@@ -82,7 +82,7 @@ describe("POST /api/auth/consumer/password/setup", () => {
     expect(mocks.createConsumerSession).toHaveBeenCalledWith(
       "22222222-2222-4222-8222-222222222222",
       mocks.client.clientId,
-      "sentry8",
+      "atlas",
       mocks.client.sessionLifetimeMs,
     );
   });

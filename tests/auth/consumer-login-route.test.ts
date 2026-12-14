@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   listConsumerOrganizationsForSubject: vi.fn(),
   client: {
     clientId: "11111111-1111-4111-8111-111111111111",
-    productId: "sentry8",
+    productId: "atlas",
     sessionLifetimeMs: 30 * 24 * 60 * 60 * 1000,
   },
 }));
@@ -49,9 +49,9 @@ describe("consumer login route", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.client.clientId = "11111111-1111-4111-8111-111111111111";
-    mocks.client.productId = "sentry8";
-    vi.stubEnv("PERMINISTER_ENABLE_SENTRY8_CONSUMER_PASSWORD_LOGIN", "true");
-    vi.stubEnv("PERMINISTER_SENTRY8_CONSUMER_CLIENT_ID", mocks.client.clientId);
+    mocks.client.productId = "atlas";
+    vi.stubEnv("PERMINISTER_ENABLE_CONSUMER_PASSWORD_LOGIN", "true");
+    vi.stubEnv("PERMINISTER_PASSWORD_PROXY_CLIENT_IDS", mocks.client.clientId);
     mocks.authenticate.mockResolvedValue(subject);
     mocks.consumeConsumerLoginRequestRateLimit.mockResolvedValue(true);
     mocks.createConsumerSession.mockResolvedValue({
@@ -61,7 +61,7 @@ describe("consumer login route", () => {
     mocks.listConsumerOrganizationsForSubject.mockResolvedValue([]);
   });
 
-  it("keeps Sentry8 password login available only during an explicit rollout window", async () => {
+  it("keeps delegated password login available only when explicitly enabled", async () => {
     const password = "p".repeat(1024);
     const response = await POST(loginRequest(password));
 
@@ -70,7 +70,7 @@ describe("consumer login route", () => {
       mocks.client.clientId,
       null,
     );
-    expect(mocks.authenticate).toHaveBeenCalledWith("person@example.com", password, "sentry8");
+    expect(mocks.authenticate).toHaveBeenCalledWith("person@example.com", password, "atlas");
     expect(await response.json()).toMatchObject({
       authenticated: true,
       sessionToken: "opaque-session-token",
@@ -85,14 +85,14 @@ describe("consumer login route", () => {
   });
 
   it("disables direct product password login when the rollout flag is off", async () => {
-    vi.stubEnv("PERMINISTER_ENABLE_SENTRY8_CONSUMER_PASSWORD_LOGIN", "false");
+    vi.stubEnv("PERMINISTER_ENABLE_CONSUMER_PASSWORD_LOGIN", "false");
     const response = await POST(loginRequest("secret"));
 
     expect(response.status).toBe(410);
     expect(mocks.authenticate).not.toHaveBeenCalled();
   });
 
-  it("allows direct password login only for the configured Sentry8 client", async () => {
+  it("allows direct password login only for configured password-proxy clients", async () => {
     mocks.client.clientId = "33333333-3333-4333-8333-333333333333";
 
     const response = await POST(loginRequest("secret"));
@@ -101,7 +101,7 @@ describe("consumer login route", () => {
     expect(mocks.authenticate).not.toHaveBeenCalled();
   });
 
-  it("does not issue a Sentry8 session while password setup is pending", async () => {
+  it("does not issue a consumer session while password setup is pending", async () => {
     mocks.authenticate.mockResolvedValue({
       ...subject,
       passwordChangeRequired: true,

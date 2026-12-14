@@ -6,7 +6,7 @@ import {
 } from "@/lib/auth/consumer-route";
 import { isJsonObject, NO_STORE_HEADERS } from "@/lib/auth/http";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
-import { isSentry8ConsumerClient } from "@/lib/auth/sentry8-consumer";
+import { isConsumerPasswordProxyClient } from "@/lib/auth/consumer-password-proxy";
 import { createConsumerMember, listConsumerMembers } from "@/lib/auth/service";
 
 export const runtime = "nodejs";
@@ -70,7 +70,7 @@ export const POST = withApiRoutePerformance(
         { status: 400, headers: NO_STORE_HEADERS },
       );
     }
-    if (body.requirePasswordChange === true && !isSentry8ConsumerClient(context.client.clientId, context.client.productId)) {
+    if (body.requirePasswordChange === true && !isConsumerPasswordProxyClient(context.client.clientId)) {
       return Response.json({ error: "This password setup option is not available." }, { status: 403, headers: NO_STORE_HEADERS });
     }
     try {

@@ -20,6 +20,37 @@ export type InvitationId = BrandedId<"InvitationId">;
 
 export const MIN_CONSUMER_SESSION_LIFETIME_MS = 5 * 60 * 1000;
 export const MAX_CONSUMER_SESSION_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
+export const DEFAULT_OAUTH_DCR_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+const MIN_OAUTH_DCR_TTL_MS = 60 * 60 * 1000;
+const MAX_OAUTH_DCR_TTL_MS = 365 * 24 * 60 * 60 * 1000;
+
+export function oauthDcrLifetimeMs(): number {
+  const configured = Number(process.env.PERMINISTER_OAUTH_DCR_TTL_MS);
+  if (!Number.isFinite(configured) || configured <= 0) {
+    return DEFAULT_OAUTH_DCR_TTL_MS;
+  }
+  return Math.min(MAX_OAUTH_DCR_TTL_MS, Math.max(MIN_OAUTH_DCR_TTL_MS, Math.floor(configured)));
+}
+
+export function isOAuthClientRegistrationExpired(
+  record: Pick<OAuthClientRegistrationRecord, "createdAt" | "lastUsedAt" | "expiresAt">,
+  nowMs = Date.now(),
+): boolean {
+  if (record.expiresAt) {
+    const expiresAtMs = Date.parse(record.expiresAt);
+    return !Number.isFinite(expiresAtMs) || expiresAtMs <= nowMs;
+  }
+  const anchorMs = Date.parse(record.lastUsedAt ?? record.createdAt);
+  if (!Number.isFinite(anchorMs)) return true;
+  return anchorMs + oauthDcrLifetimeMs() <= nowMs;
+}
+
+export function isOAuthClientRegistrationActive(
+  record: Pick<OAuthClientRegistrationRecord, "status" | "createdAt" | "lastUsedAt" | "expiresAt">,
+  nowMs = Date.now(),
+): boolean {
+  return record.status === "active" && !isOAuthClientRegistrationExpired(record, nowMs);
+}
 const DEFAULT_CONSUMER_SESSION_LIFETIME_MS = MAX_CONSUMER_SESSION_LIFETIME_MS;
 
 export function effectiveConsumerSessionLifetimeMs(value: number): number {
@@ -244,7 +275,7 @@ export interface SubjectRecord {
   legacySources?: LegacyIdentitySource[];
   /** Federated sign-in identities linked to this account. */
   externalIdentities?: ExternalIdentity[];
-  /** New Sentry8 accounts must choose a password before using Sentry8. */
+  /** Provisioned consumer accounts must choose a password before creating consumer sessions. */
   passwordChangeRequired?: boolean;
   /** Source reference selected as the authoritative password during a conflict resolution. */
   legacyCredentialSource?: string;
@@ -351,6 +382,10 @@ export interface OAuthClientRegistrationRecord {
   scopes?: readonly string[];
   createdAt: string;
   updatedAt: string;
+  /** Last time this client completed an OAuth token exchange. */
+  lastUsedAt?: string | null;
+  /** Expiry timestamp for unused dynamically registered public clients. */
+  expiresAt?: string | null;
   status: "active" | "revoked";
   revokedAt: string | null;
 }
@@ -376,6 +411,8 @@ export interface SessionRecord {
   oauthScopes?: readonly string[];
   oauthGrantScope?: string;
   createdAt: string;
+  /** Recorded on first-party browser sessions to enforce idle timeout alongside absolute expiry. */
+  lastActivityAt?: string;
   expiresAt: string;
   revokedAt: string | null;
 }

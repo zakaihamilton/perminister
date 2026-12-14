@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 
 const AUTH_COOKIE_NAMES = [
+  "__Host-perminister_session",
   "perminister_session",
+  "__Host-perminister_session_activity",
+  "perminister_session_activity",
   "__Host-perminister_google_oauth",
   "__Host-perminister_oidc_oauth",
   "perminister_google_oauth",
