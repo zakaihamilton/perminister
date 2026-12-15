@@ -56,6 +56,7 @@ export function buildContentSecurityPolicy(options: ContentSecurityPolicyOptions
   ];
   const imgSources = [
     "'self'",
+    "https:",
     "data:",
     "blob:",
     ...(assetOrigin ? [assetOrigin] : []),
