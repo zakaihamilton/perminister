@@ -361,6 +361,23 @@ export function buildOpenApiSpec(): OpenApiDocument {
           },
         },
       },
+      "/api/auth/consumer/self-service-project": {
+        post: {
+          operationId: "createConsumerSelfServiceProject",
+          summary: "Create or retrieve the authenticated consumer's personal project",
+          description:
+            "Requires the registered consumer client credentials and a signed-in, verified consumer session. Available only to Sentry8 clients with self-registration enabled; new provisioning may be paused while existing personal projects remain accessible.",
+          tags: ["Consumer Auth"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          responses: {
+            "200": jsonResponse("Personal project provisioned", "#/components/schemas/GenericJsonObject"),
+            "401": ERROR_RESPONSE,
+            "403": ERROR_RESPONSE,
+            "503": ERROR_RESPONSE,
+          },
+        },
+      },
       "/api/auth/consumer/session": {
         get: {
           operationId: "getConsumerSession",
