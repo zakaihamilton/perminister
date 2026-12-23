@@ -75,7 +75,11 @@ export default async function RegisterPage({ searchParams }: AuthPageProps) {
       </header>
       <AuthCard className="auth-card" aria-labelledby="register-title">
         <AuthPageFeedback
-          error={params.error}
+          error={
+            selfServiceProjectSignupsPaused && params.error === "self-service-signups-paused"
+              ? undefined
+              : params.error
+          }
           errorText={errorText}
           notice={params.notice}
           noticeText={{

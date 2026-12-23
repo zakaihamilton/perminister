@@ -68,4 +68,51 @@ describe("self-service project provisioning service", () => {
       service.bootstrapSelfServiceProjectAdmin(SUBJECT_ID as never, "systemconcepts", ORGANIZATION_ID),
     ).rejects.toThrow("Personal project access is unavailable.");
   });
+
+  it("does not restore a disabled personal project grant", async () => {
+    await service.bootstrapSelfServiceProjectAdmin(
+      SUBJECT_ID as never,
+      "sentry8",
+      ORGANIZATION_ID,
+    );
+    const membership = await store.readOrganizationMembership(
+      ORGANIZATION_ID,
+      SUBJECT_ID,
+      "sentry8",
+    );
+    expect(membership).not.toBeNull();
+    store.seed({
+      ...membership!,
+      permissionGrants: membership!.permissionGrants?.map((grant) => ({
+        ...grant,
+        status: "disabled",
+      })),
+    } as AuthRecord);
+
+    const eventCount = store.events.length;
+    await expect(
+      service.bootstrapSelfServiceProjectAdmin(SUBJECT_ID as never, "sentry8", ORGANIZATION_ID),
+    ).rejects.toBeInstanceOf(service.SelfServiceProjectGrantUnavailableError);
+    await expect(
+      service.hasSelfServiceProjectAdminGrant(SUBJECT_ID as never, "sentry8", ORGANIZATION_ID),
+    ).resolves.toBe(false);
+    expect(store.events).toHaveLength(eventCount);
+  });
+
+  it("does not write duplicate events when the personal project grant already exists", async () => {
+    await service.bootstrapSelfServiceProjectAdmin(
+      SUBJECT_ID as never,
+      "sentry8",
+      ORGANIZATION_ID,
+    );
+    const eventCount = store.events.length;
+
+    await service.bootstrapSelfServiceProjectAdmin(
+      SUBJECT_ID as never,
+      "sentry8",
+      ORGANIZATION_ID,
+    );
+
+    expect(store.events).toHaveLength(eventCount);
+  });
 });

@@ -88,6 +88,7 @@ export {
   removeConsumerMember,
   revokeProjectGrants,
   revokeWorkspaceGrants,
+  SelfServiceProjectGrantUnavailableError,
   updateConsumerAccount,
   updateConsumerMember,
 } from "./service/consumer-members";

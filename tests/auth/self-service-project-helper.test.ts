@@ -16,6 +16,7 @@ const sentry8Policy: ConsumerSelfServiceProjectPolicy = {
 };
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -47,5 +48,29 @@ describe("self-service project policy helpers", () => {
     vi.stubEnv("SENTRY8_SELF_SERVICE_STATUS_URL", "");
 
     await expect(selfServiceProjectSignupsOpen(sentry8Policy)).resolves.toBe(false);
+  });
+
+  it("coalesces and briefly caches signup status checks", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("SENTRY8_SELF_SERVICE_STATUS_URL", "https://status.example.test/signups/cached");
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ signupsOpen: true }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      Promise.all([
+        selfServiceProjectSignupsOpen(sentry8Policy),
+        selfServiceProjectSignupsOpen(sentry8Policy),
+        selfServiceProjectSignupsOpen(sentry8Policy),
+      ]),
+    ).resolves.toEqual([true, true, true]);
+    await expect(selfServiceProjectSignupsOpen(sentry8Policy)).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(5_001);
+    await expect(selfServiceProjectSignupsOpen(sentry8Policy)).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

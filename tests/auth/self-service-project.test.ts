@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   getConsumerClientRecord: vi.fn(),
   selfServiceProjectResourceId: vi.fn(),
   selfServiceProjectSignupsOpen: vi.fn(),
+  SelfServiceProjectGrantUnavailableError: class extends Error {},
 }));
 
 vi.mock("@/lib/auth/consumer-policy", () => ({
@@ -25,6 +26,7 @@ vi.mock("@/lib/auth/service", () => ({
   bootstrapSelfServiceProjectAdmin: mocks.bootstrapSelfServiceProjectAdmin,
   hasSelfServiceProjectAdminGrant: mocks.hasSelfServiceProjectAdminGrant,
   getConsumerClientRecord: mocks.getConsumerClientRecord,
+  SelfServiceProjectGrantUnavailableError: mocks.SelfServiceProjectGrantUnavailableError,
 }));
 
 import { POST } from "@/app/api/auth/consumer/self-service-project/route";
@@ -136,5 +138,16 @@ describe("self-service project bootstrap", () => {
 
     expect(response.status).toBe(503);
     expect(mocks.bootstrapSelfServiceProjectAdmin).not.toHaveBeenCalled();
+  });
+
+  it("returns forbidden when an existing personal project grant cannot be restored", async () => {
+    mocks.bootstrapSelfServiceProjectAdmin.mockRejectedValue(
+      new mocks.SelfServiceProjectGrantUnavailableError(),
+    );
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "self_service_unavailable" });
   });
 });

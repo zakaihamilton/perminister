@@ -75,6 +75,13 @@ export interface ConsumerAccountView {
   platformAdmin: boolean;
 }
 
+export class SelfServiceProjectGrantUnavailableError extends Error {
+  constructor() {
+    super("Personal project access is unavailable.");
+    this.name = "SelfServiceProjectGrantUnavailableError";
+  }
+}
+
 function consumerResourceScope(
   authenticatedProductId: string,
   input: ConsumerMemberScopeInput,
@@ -676,13 +683,16 @@ export async function bootstrapSelfServiceProjectAdmin(
       const actions = consumerRoleActions(productId, "admin", "project");
       if (!actions) throw new Error("Personal project administration is unavailable.");
       const currentGrant = consumerMemberGrant(membership, scope);
+      if (currentGrant) {
+        if (currentGrant.status === "active" && currentGrant.accessRole?.name === "admin") return;
+        throw new SelfServiceProjectGrantUnavailableError();
+      }
       const grant = roleGrant(
         productId,
         actorId,
         scope,
         "admin",
         actions,
-        currentGrant ?? undefined,
       );
       await persistRecord(grant, "consumer.self-service-project-bootstrapped", {
         kind: "subject",

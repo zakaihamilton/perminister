@@ -10,6 +10,7 @@ import {
   bootstrapSelfServiceProjectAdmin,
   getConsumerClientRecord,
   hasSelfServiceProjectAdminGrant,
+  SelfServiceProjectGrantUnavailableError,
 } from "@/lib/auth/service";
 
 export const runtime = "nodejs";
@@ -87,7 +88,13 @@ export const POST = withApiRoutePerformance(
         },
         { headers: NO_STORE_HEADERS },
       );
-    } catch {
+    } catch (error) {
+      if (error instanceof SelfServiceProjectGrantUnavailableError) {
+        return Response.json(
+          { error: "self_service_unavailable" },
+          { status: 403, headers: NO_STORE_HEADERS },
+        );
+      }
       return Response.json(
         { error: "self_service_unavailable" },
         { status: 503, headers: NO_STORE_HEADERS },
