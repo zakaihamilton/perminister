@@ -94,6 +94,26 @@ describe("Perminister OpenAPI specification", () => {
     expect(mutatingCount).toBeGreaterThan(0);
   });
 
+  it("documents the self-service project route's error envelope", () => {
+    const spec = buildOpenApiSpec();
+    expect(spec.components.schemas.ErrorMessageResponse).toEqual({
+      type: "object",
+      required: ["error"],
+      properties: { error: { type: "string" } },
+      additionalProperties: false,
+    });
+
+    const operation = spec.paths["/api/auth/consumer/self-service-project"].post as {
+      responses: Record<string, { content: { "application/json": { schema: { $ref: string } } } }>;
+    };
+    for (const status of ["401", "403", "503"]) {
+      expect(operation.responses[status].content["application/json"].schema.$ref).toBe(
+        "#/components/schemas/ErrorMessageResponse",
+      );
+    }
+    expect((operation as { description?: string }).description).not.toContain("Sentry8");
+  });
+
   it("defines RFC 9457 Problem Details ErrorResponse schema", () => {
     const spec = buildOpenApiSpec();
     const errorSchema = spec.components.schemas.ErrorResponse as {

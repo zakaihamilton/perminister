@@ -278,6 +278,14 @@ export function buildOpenApiSpec(): OpenApiDocument {
           },
           additionalProperties: true,
         },
+        ErrorMessageResponse: {
+          type: "object",
+          required: ["error"],
+          properties: {
+            error: { type: "string" },
+          },
+          additionalProperties: false,
+        },
         GenericJsonObject: {
           type: "object",
           additionalProperties: true,
@@ -358,6 +366,23 @@ export function buildOpenApiSpec(): OpenApiDocument {
             "200": jsonResponse("Session issued", "#/components/schemas/ConsumerSessionResponse"),
             "400": ERROR_RESPONSE,
             "401": ERROR_RESPONSE,
+          },
+        },
+      },
+      "/api/auth/consumer/self-service-project": {
+        post: {
+          operationId: "createConsumerSelfServiceProject",
+          summary: "Create or retrieve the authenticated consumer's personal project",
+          description:
+            "Requires registered consumer client credentials and a signed-in, verified consumer session. Available to products configured for self-service project onboarding with self-registration enabled; new provisioning may be paused while existing personal projects remain accessible.",
+          tags: ["Consumer Auth"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          responses: {
+            "200": jsonResponse("Personal project provisioned", "#/components/schemas/GenericJsonObject"),
+            "401": jsonResponse("Authentication required", "#/components/schemas/ErrorMessageResponse"),
+            "403": jsonResponse("The request is not allowed", "#/components/schemas/ErrorMessageResponse"),
+            "503": jsonResponse("The service is temporarily unavailable", "#/components/schemas/ErrorMessageResponse"),
           },
         },
       },

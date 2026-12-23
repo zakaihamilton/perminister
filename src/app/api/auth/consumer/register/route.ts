@@ -1,3 +1,4 @@
+import { consumerProductPolicy } from "@/lib/auth/consumer-policy";
 import {
   consumeConsumerVerificationQuota,
   readConsumerJsonBody,
@@ -6,6 +7,7 @@ import {
 } from "@/lib/auth/consumer-route";
 import { isJsonObject, NO_STORE_HEADERS } from "@/lib/auth/http";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
+import { selfServiceProjectSignupsOpen } from "@/lib/auth/self-service-project";
 import { registerAccount } from "@/lib/auth/service";
 
 export const runtime = "nodejs";
@@ -37,6 +39,13 @@ export const POST = withApiRoutePerformance(
     if (!client.selfRegistrationEnabled) {
       return Response.json(
         { error: "self_registration_disabled" },
+        { status: 403, headers: NO_STORE_HEADERS },
+      );
+    }
+    const selfServiceProjectPolicy = consumerProductPolicy(client.productId)?.selfServiceProject;
+    if (selfServiceProjectPolicy && !(await selfServiceProjectSignupsOpen(selfServiceProjectPolicy))) {
+      return Response.json(
+        { error: "self_service_signups_paused" },
         { status: 403, headers: NO_STORE_HEADERS },
       );
     }
