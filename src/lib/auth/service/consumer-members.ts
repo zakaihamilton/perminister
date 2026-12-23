@@ -203,6 +203,23 @@ function hasConsumerPlatformPermission(
   return productMembershipHasPermission(productMembership, productScope, action);
 }
 
+async function requireVerifiedActiveConsumerInOrganizationUnlocked(
+  actorId: SubjectId,
+  productId: string,
+  organizationId: string,
+  organizationUnavailableMessage: string,
+): Promise<SubjectRecord> {
+  const actor = await loadSubjectUnlocked(actorId);
+  requireVerifiedActiveSubject(actor);
+  if (consumerProductState(actor, productId).status !== "active") {
+    throw new Error("This account is disabled for the application.");
+  }
+  if (!(await loadApprovedOrganizationUnlocked(organizationId))) {
+    throw new Error(organizationUnavailableMessage);
+  }
+  return actor;
+}
+
 async function requireConsumerAccountManagerUnlocked(
   actorId: SubjectId,
   authenticatedProductId: string,
@@ -217,14 +234,12 @@ async function requireConsumerAccountManagerUnlocked(
   if (!policy?.accountManagementAction) {
     throw new Error("This application does not expose global account management.");
   }
-  const actor = await loadSubjectUnlocked(actorId);
-  requireVerifiedActiveSubject(actor);
-  if (consumerProductState(actor, productId).status !== "active") {
-    throw new Error("This account is disabled for the application.");
-  }
-  if (!(await loadApprovedOrganizationUnlocked(organizationId))) {
-    throw new Error("Organization not found.");
-  }
+  const actor = await requireVerifiedActiveConsumerInOrganizationUnlocked(
+    actorId,
+    productId,
+    organizationId,
+    "Organization not found.",
+  );
   await requireOrganizationProductUnlocked(organizationId, productId, true);
   const membership = await store().readOrganizationMembership(organizationId, actorId, productId);
   if (
@@ -640,14 +655,12 @@ export async function bootstrapPersonalProjectAdmin(
 
   await authMutationQueue.run(() =>
     withOrganizationMutationLock(organizationId, async () => {
-      const actor = await loadSubjectUnlocked(actorId);
-      requireVerifiedActiveSubject(actor);
-      if (consumerProductState(actor, productId).status !== "active") {
-        throw new Error("This account is disabled for the application.");
-      }
-      if (!(await loadApprovedOrganizationUnlocked(organizationId))) {
-        throw new Error("The personal project organization is unavailable.");
-      }
+      const actor = await requireVerifiedActiveConsumerInOrganizationUnlocked(
+        actorId,
+        productId,
+        organizationId,
+        "The personal project organization is unavailable.",
+      );
       await requireOrganizationProductUnlocked(organizationId, productId);
       const existing = await store().readOrganizationMembership(
         organizationId,
