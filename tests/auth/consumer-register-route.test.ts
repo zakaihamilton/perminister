@@ -62,7 +62,7 @@ describe("consumer registration self-service project gate", () => {
     mocks.selfServiceProjectSignupsOpen.mockResolvedValue(false);
   });
 
-  it("gates a configured product even when it is not Sentry8", async () => {
+  it("gates a configured product using the generic policy", async () => {
     const response = await POST(registrationRequest());
 
     expect(response.status).toBe(403);

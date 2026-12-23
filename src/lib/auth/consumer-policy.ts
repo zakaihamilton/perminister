@@ -12,12 +12,10 @@ export interface ConsumerSelfServiceProjectPolicy {
 }
 
 /** Products absent from this map keep the normal registration flow and cannot self-provision. */
-const selfServiceProjectPolicies: Readonly<Record<string, ConsumerSelfServiceProjectPolicy>> = {
-  sentry8: {
-    resourceIdPrefix: "sentry8-personal",
-    signupsStatusUrlEnvVar: "SENTRY8_SELF_SERVICE_STATUS_URL",
-    waitlistPath: "/self-service-waitlist",
-  },
+const selfServiceProjectPolicies: Readonly<
+  Record<string, Pick<ConsumerSelfServiceProjectPolicy, "waitlistPath">>
+> = {
+  sentry8: { waitlistPath: "/self-service-waitlist" },
 };
 
 const ORGANIZATION_ID_PATTERN =
@@ -43,7 +41,13 @@ export function consumerProductPolicy(productId: string): ConsumerProductPolicy 
       normalizedProductId + ":members:manage",
       normalizedProductId + ":accounts:manage",
     ],
-    selfServiceProject: selfServiceProjectPolicies[normalizedProductId] ?? null,
+    selfServiceProject: selfServiceProjectPolicies[normalizedProductId]
+      ? {
+          resourceIdPrefix: `${normalizedProductId}-personal`,
+          signupsStatusUrlEnvVar: `${normalizedProductId.toUpperCase()}_SELF_SERVICE_STATUS_URL`,
+          ...selfServiceProjectPolicies[normalizedProductId],
+        }
+      : null,
   };
 }
 
