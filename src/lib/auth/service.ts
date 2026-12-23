@@ -74,6 +74,7 @@ export {
   updateConsumerClient,
 } from "./service/consumer-clients";
 export {
+  bootstrapPersonalProjectAdmin,
   bootstrapProjectAdmin,
   bootstrapWorkspaceAdmin,
   type ConsumerAccountView,
@@ -81,6 +82,7 @@ export {
   type ConsumerScopedMemberView,
   createConsumerAccount,
   createConsumerMember,
+  hasPersonalProjectAdminGrant,
   listConsumerAccounts,
   listConsumerMembers,
   removeConsumerMember,

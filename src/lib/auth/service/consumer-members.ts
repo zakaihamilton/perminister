@@ -613,6 +613,101 @@ export const revokeWorkspaceGrants = consumerResourceAdminOperation("revoke", "w
 export const bootstrapProjectAdmin = consumerResourceAdminOperation("bootstrap", "project");
 export const revokeProjectGrants = consumerResourceAdminOperation("revoke", "project");
 
+/** Grant a verified Sentry8 customer only their deterministic personal project. */
+export async function bootstrapPersonalProjectAdmin(
+  actorId: SubjectId,
+  productIdInput: string,
+  organizationIdInput: string,
+  resourceIdInput: string,
+): Promise<void> {
+  const productId = validateProductId(productIdInput);
+  if (productId !== "sentry8") {
+    throw new Error("Personal project access is unavailable.");
+  }
+  const organizationId = organizationIdInput.trim().toLowerCase() as OrganizationId;
+  const resourceId = resourceIdInput.trim().toLowerCase();
+  assertOpaqueId(organizationId);
+  assertOpaqueId(resourceId);
+  const scope = validateScope({
+    kind: "project",
+    organizationId,
+    productId,
+    projectId: resourceId,
+  });
+  if (scope.kind !== "project" || !consumerProductPolicy(productId)) {
+    throw new Error("Personal project access is unavailable.");
+  }
+
+  await authMutationQueue.run(() =>
+    withOrganizationMutationLock(organizationId, async () => {
+      const actor = await loadSubjectUnlocked(actorId);
+      requireVerifiedActiveSubject(actor);
+      if (consumerProductState(actor, productId).status !== "active") {
+        throw new Error("This account is disabled for the application.");
+      }
+      if (!(await loadApprovedOrganizationUnlocked(organizationId))) {
+        throw new Error("The personal project organization is unavailable.");
+      }
+      await requireOrganizationProductUnlocked(organizationId, productId);
+      const existing = await store().readOrganizationMembership(
+        organizationId,
+        actorId,
+        productId,
+      );
+      if (existing?.status === "disabled") {
+        throw new Error("This account is disabled for the application.");
+      }
+      const membership =
+        existing ??
+        (await ensureConsumerProductMembershipUnlocked(actor, organizationId, productId));
+      const actions = consumerRoleActions(productId, "admin", "project");
+      if (!actions) throw new Error("Personal project administration is unavailable.");
+      const currentGrant = consumerMemberGrant(membership, scope);
+      const grant = roleGrant(
+        productId,
+        actorId,
+        scope,
+        "admin",
+        actions,
+        currentGrant ?? undefined,
+      );
+      await persistRecord(grant, "consumer.personal-project-bootstrapped", {
+        kind: "subject",
+        subjectId: actorId,
+      });
+    }),
+  );
+}
+
+export async function hasPersonalProjectAdminGrant(
+  actorId: SubjectId,
+  productIdInput: string,
+  organizationIdInput: string,
+  resourceIdInput: string,
+): Promise<boolean> {
+  const productId = validateProductId(productIdInput);
+  if (productId !== "sentry8") return false;
+  const organizationId = organizationIdInput.trim().toLowerCase();
+  const resourceId = resourceIdInput.trim().toLowerCase();
+  const scope = validateScope({
+    kind: "project",
+    organizationId: organizationId as OrganizationId,
+    productId,
+    projectId: resourceId,
+  });
+  const membership = await store().readOrganizationMembership(
+    organizationId,
+    actorId,
+    productId,
+  );
+  const grant = membership && consumerMemberGrant(membership, scope);
+  return Boolean(
+    membership?.status === "active" &&
+      grant?.status === "active" &&
+      grant.accessRole?.name === "admin",
+  );
+}
+
 async function setConsumerPlatformAdminUnlocked(
   actorId: SubjectId,
   authenticatedProductId: string,

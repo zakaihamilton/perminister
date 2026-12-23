@@ -14,6 +14,7 @@ import {
   sendRecoveryEmail,
   sendVerificationEmail,
 } from "@/lib/auth/mail";
+import { sentry8SelfServiceSignupsOpen } from "@/lib/auth/sentry8-self-service";
 import {
   acceptOrganizationInvitation,
   completeEmailAction,
@@ -37,6 +38,14 @@ export async function registerAction(formData: FormData): Promise<void> {
     firstValue(formData, "next"),
     { ignoreLookupErrors: true },
   );
+  if (authorization && client?.productId.trim().toLowerCase() === "sentry8") {
+    if (!client.selfRegistrationEnabled) {
+      redirect("/register?error=registration-unavailable");
+    }
+    if (!(await sentry8SelfServiceSignupsOpen())) {
+      redirect("/register?error=self-service-signups-paused");
+    }
+  }
   const invitationQuery = invitationToken
     ? `&invitationToken=${encodeURIComponent(invitationToken)}`
     : "";

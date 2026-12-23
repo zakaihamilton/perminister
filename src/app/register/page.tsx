@@ -6,6 +6,7 @@ import { AuthPageFrame } from "@/components/auth-page-frame";
 import { PasswordField } from "@/components/password-field";
 import { type AuthPageProps, authPageContext } from "@/lib/auth/auth-page-context";
 import { postLoginDestination } from "@/lib/auth/login-redirect";
+import { sentry8SelfServiceSignupsOpen } from "@/lib/auth/sentry8-self-service";
 import { getCurrentSession } from "@/lib/auth/service";
 
 const errorText: Record<string, string> = {
@@ -18,6 +19,8 @@ const errorText: Record<string, string> = {
   "systemconcepts-id-in-use": "That System Concepts ID is already in use.",
   "registration-unavailable":
     "Account creation is unavailable right now. Check the storage configuration and try again.",
+  "self-service-signups-paused":
+    "Personal Sentry8 signups are paused while capacity is full.",
 };
 
 export default async function RegisterPage({ searchParams }: AuthPageProps) {
@@ -27,6 +30,25 @@ export default async function RegisterPage({ searchParams }: AuthPageProps) {
       client?.productId.trim().toLowerCase() === "systemconcepts" &&
       client.selfRegistrationEnabled,
   );
+  const sentry8SignupsPaused = Boolean(
+    authorization &&
+      client?.productId.trim().toLowerCase() === "sentry8" &&
+      client.selfRegistrationEnabled &&
+      !(await sentry8SelfServiceSignupsOpen()),
+  );
+  const sentry8RegistrationDisabled = Boolean(
+    authorization &&
+      client?.productId.trim().toLowerCase() === "sentry8" &&
+      !client.selfRegistrationEnabled,
+  );
+  const sentry8WaitlistHref = (() => {
+    if (!sentry8SignupsPaused || !client?.appOrigin) return null;
+    try {
+      return new URL("/self-service-waitlist", client.appOrigin).toString();
+    } catch {
+      return null;
+    }
+  })();
   const current = await getCurrentSession();
   if (current) redirect(postLoginDestination(next, params.invitationToken ?? ""));
   const invitationToken = params.invitationToken ?? "";
@@ -57,6 +79,20 @@ export default async function RegisterPage({ searchParams }: AuthPageProps) {
               : undefined
           }
         />
+        {sentry8RegistrationDisabled ? (
+          <p>Sentry8 account creation is unavailable right now.</p>
+        ) : sentry8SignupsPaused ? (
+          <p>
+            {sentry8WaitlistHref ? (
+              <>
+                <Link href={sentry8WaitlistHref}>Join the Sentry8 waitlist</Link>. No Perminister
+                or Sentry8 account will be created while signups are paused.
+              </>
+            ) : (
+              "Visit the Sentry8 sign-in page to join the waitlist. No Perminister or Sentry8 account will be created while signups are paused."
+            )}
+          </p>
+        ) : (
         <form action="/actions/registerAction" method="post" className="auth-form">
           {next ? <input type="hidden" name="next" value={next} /> : null}
           {invitationToken ? (
@@ -109,6 +145,7 @@ export default async function RegisterPage({ searchParams }: AuthPageProps) {
             Create account
           </button>
         </form>
+        )}
         <div className="auth-links">
           <span>
             Already have an account?{" "}

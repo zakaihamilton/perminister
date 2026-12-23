@@ -6,6 +6,7 @@ import {
 } from "@/lib/auth/consumer-route";
 import { isJsonObject, NO_STORE_HEADERS } from "@/lib/auth/http";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
+import { sentry8SelfServiceSignupsOpen } from "@/lib/auth/sentry8-self-service";
 import { registerAccount } from "@/lib/auth/service";
 
 export const runtime = "nodejs";
@@ -37,6 +38,15 @@ export const POST = withApiRoutePerformance(
     if (!client.selfRegistrationEnabled) {
       return Response.json(
         { error: "self_registration_disabled" },
+        { status: 403, headers: NO_STORE_HEADERS },
+      );
+    }
+    if (
+      client.productId.trim().toLowerCase() === "sentry8" &&
+      !(await sentry8SelfServiceSignupsOpen())
+    ) {
+      return Response.json(
+        { error: "self_service_signups_paused" },
         { status: 403, headers: NO_STORE_HEADERS },
       );
     }
