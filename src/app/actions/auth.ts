@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { consumerAuthRequestContext } from "@/lib/auth/consumer-auth-request-context";
+import { consumerProductPolicy } from "@/lib/auth/consumer-policy";
 import {
   consumePasswordRecoveryRateLimit,
   passwordRecoveryRequesterKey,
@@ -14,6 +15,7 @@ import {
   sendRecoveryEmail,
   sendVerificationEmail,
 } from "@/lib/auth/mail";
+import { selfServiceProjectSignupsOpen } from "@/lib/auth/self-service-project";
 import {
   acceptOrganizationInvitation,
   completeEmailAction,
@@ -41,6 +43,17 @@ export async function registerAction(formData: FormData): Promise<void> {
     ? `&invitationToken=${encodeURIComponent(invitationToken)}`
     : "";
   const nextQuery = next ? `&next=${encodeURIComponent(next)}` : "";
+  const selfServiceProjectPolicy = client
+    ? consumerProductPolicy(client.productId)?.selfServiceProject
+    : null;
+  if (authorization && client && selfServiceProjectPolicy) {
+    if (!client.selfRegistrationEnabled) {
+      redirect(`/register?error=registration-unavailable${invitationQuery}${nextQuery}`);
+    }
+    if (!(await selfServiceProjectSignupsOpen(selfServiceProjectPolicy))) {
+      redirect(`/register?error=self-service-signups-paused${invitationQuery}${nextQuery}`);
+    }
+  }
   let consumerLoginIdentifier: { productId: string; username: string } | undefined;
   if (authorization && client?.productId.trim().toLowerCase() === "systemconcepts") {
     if (!client.selfRegistrationEnabled) {
