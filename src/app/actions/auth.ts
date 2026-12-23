@@ -38,18 +38,18 @@ export async function registerAction(formData: FormData): Promise<void> {
     firstValue(formData, "next"),
     { ignoreLookupErrors: true },
   );
-  if (authorization && client?.productId.trim().toLowerCase() === "sentry8") {
-    if (!client.selfRegistrationEnabled) {
-      redirect("/register?error=registration-unavailable");
-    }
-    if (!(await sentry8SelfServiceSignupsOpen())) {
-      redirect("/register?error=self-service-signups-paused");
-    }
-  }
   const invitationQuery = invitationToken
     ? `&invitationToken=${encodeURIComponent(invitationToken)}`
     : "";
   const nextQuery = next ? `&next=${encodeURIComponent(next)}` : "";
+  if (authorization && client?.productId.trim().toLowerCase() === "sentry8") {
+    if (!client.selfRegistrationEnabled) {
+      redirect(`/register?error=registration-unavailable${invitationQuery}${nextQuery}`);
+    }
+    if (!(await sentry8SelfServiceSignupsOpen())) {
+      redirect(`/register?error=self-service-signups-paused${invitationQuery}${nextQuery}`);
+    }
+  }
   let consumerLoginIdentifier: { productId: string; username: string } | undefined;
   if (authorization && client?.productId.trim().toLowerCase() === "systemconcepts") {
     if (!client.selfRegistrationEnabled) {

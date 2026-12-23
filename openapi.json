@@ -241,6 +241,18 @@
         },
         "additionalProperties": true
       },
+      "ErrorMessageResponse": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "GenericJsonObject": {
         "type": "object",
         "additionalProperties": true
@@ -494,6 +506,73 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/consumer/self-service-project": {
+      "post": {
+        "operationId": "createConsumerSelfServiceProject",
+        "summary": "Create or retrieve the authenticated consumer's personal project",
+        "description": "Requires the registered consumer client credentials and a signed-in, verified consumer session. Available only to Sentry8 clients with self-registration enabled; new provisioning may be paused while existing personal projects remain accessible.",
+        "tags": [
+          "Consumer Auth"
+        ],
+        "security": [
+          {
+            "ConsumerClientId": [],
+            "ConsumerClientSecret": [],
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XTraceId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Personal project provisioned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericJsonObject"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessageResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessageResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessageResponse"
                 }
               }
             }
@@ -2368,73 +2447,6 @@
             }
           },
           "401": {
-            "description": "Error response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/auth/consumer/self-service-project": {
-      "post": {
-        "operationId": "createConsumerSelfServiceProject",
-        "summary": "Create or retrieve the authenticated consumer's personal project",
-        "description": "Requires the registered consumer client credentials and a signed-in, verified consumer session. Available only to Sentry8 clients with self-registration enabled; new provisioning may be paused while existing personal projects remain accessible.",
-        "tags": [
-          "Consumer Auth"
-        ],
-        "security": [
-          {
-            "ConsumerClientId": [],
-            "ConsumerClientSecret": [],
-            "BearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/XTraceId"
-          },
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Personal project provisioned",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericJsonObject"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Error response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Error response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
             "description": "Error response",
             "content": {
               "application/json": {

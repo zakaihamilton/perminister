@@ -278,6 +278,14 @@ export function buildOpenApiSpec(): OpenApiDocument {
           },
           additionalProperties: true,
         },
+        ErrorMessageResponse: {
+          type: "object",
+          required: ["error"],
+          properties: {
+            error: { type: "string" },
+          },
+          additionalProperties: false,
+        },
         GenericJsonObject: {
           type: "object",
           additionalProperties: true,
@@ -372,9 +380,9 @@ export function buildOpenApiSpec(): OpenApiDocument {
           parameters: [TRACE_ID_PARAM_REF],
           responses: {
             "200": jsonResponse("Personal project provisioned", "#/components/schemas/GenericJsonObject"),
-            "401": ERROR_RESPONSE,
-            "403": ERROR_RESPONSE,
-            "503": ERROR_RESPONSE,
+            "401": jsonResponse("Authentication required", "#/components/schemas/ErrorMessageResponse"),
+            "403": jsonResponse("The request is not allowed", "#/components/schemas/ErrorMessageResponse"),
+            "503": jsonResponse("The service is temporarily unavailable", "#/components/schemas/ErrorMessageResponse"),
           },
         },
       },
