@@ -16,6 +16,7 @@ import {
 } from "../domain";
 import { emailIdentityKey } from "../email-identity";
 import { authMutationQueue } from "../mutation-queue";
+import { selfServiceProjectResourceId } from "../self-service-project";
 import { createAdminProvisionedSubject } from "./core";
 import { createRoleMembershipRecord } from "./membership-record";
 import { createPasswordCredential } from "./passwords";
@@ -628,21 +629,20 @@ export const revokeWorkspaceGrants = consumerResourceAdminOperation("revoke", "w
 export const bootstrapProjectAdmin = consumerResourceAdminOperation("bootstrap", "project");
 export const revokeProjectGrants = consumerResourceAdminOperation("revoke", "project");
 
-/** Grant a verified Sentry8 customer only their deterministic personal project. */
-export async function bootstrapPersonalProjectAdmin(
+/** Grant a verified consumer only their configured deterministic personal project. */
+export async function bootstrapSelfServiceProjectAdmin(
   actorId: SubjectId,
   productIdInput: string,
   organizationIdInput: string,
-  resourceIdInput: string,
 ): Promise<void> {
   const productId = validateProductId(productIdInput);
-  if (productId !== "sentry8") {
+  const policy = consumerProductPolicy(productId)?.selfServiceProject;
+  if (!policy) {
     throw new Error("Personal project access is unavailable.");
   }
   const organizationId = organizationIdInput.trim().toLowerCase() as OrganizationId;
-  const resourceId = resourceIdInput.trim().toLowerCase();
+  const resourceId = selfServiceProjectResourceId(policy, actorId);
   assertOpaqueId(organizationId);
-  assertOpaqueId(resourceId);
   const scope = validateScope({
     kind: "project",
     organizationId,
@@ -684,7 +684,7 @@ export async function bootstrapPersonalProjectAdmin(
         actions,
         currentGrant ?? undefined,
       );
-      await persistRecord(grant, "consumer.personal-project-bootstrapped", {
+      await persistRecord(grant, "consumer.self-service-project-bootstrapped", {
         kind: "subject",
         subjectId: actorId,
       });
@@ -692,16 +692,16 @@ export async function bootstrapPersonalProjectAdmin(
   );
 }
 
-export async function hasPersonalProjectAdminGrant(
+export async function hasSelfServiceProjectAdminGrant(
   actorId: SubjectId,
   productIdInput: string,
   organizationIdInput: string,
-  resourceIdInput: string,
 ): Promise<boolean> {
   const productId = validateProductId(productIdInput);
-  if (productId !== "sentry8") return false;
+  const policy = consumerProductPolicy(productId)?.selfServiceProject;
+  if (!policy) return false;
   const organizationId = organizationIdInput.trim().toLowerCase();
-  const resourceId = resourceIdInput.trim().toLowerCase();
+  const resourceId = selfServiceProjectResourceId(policy, actorId);
   const scope = validateScope({
     kind: "project",
     organizationId: organizationId as OrganizationId,

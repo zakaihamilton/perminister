@@ -111,6 +111,7 @@ describe("Perminister OpenAPI specification", () => {
         "#/components/schemas/ErrorMessageResponse",
       );
     }
+    expect((operation as { description?: string }).description).not.toContain("Sentry8");
   });
 
   it("defines RFC 9457 Problem Details ErrorResponse schema", () => {

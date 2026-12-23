@@ -5,8 +5,9 @@ import { AuthPageFeedback } from "@/components/auth-page-feedback";
 import { AuthPageFrame } from "@/components/auth-page-frame";
 import { PasswordField } from "@/components/password-field";
 import { type AuthPageProps, authPageContext } from "@/lib/auth/auth-page-context";
+import { consumerProductPolicy } from "@/lib/auth/consumer-policy";
 import { postLoginDestination } from "@/lib/auth/login-redirect";
-import { sentry8SelfServiceSignupsOpen } from "@/lib/auth/sentry8-self-service";
+import { selfServiceProjectSignupsOpen } from "@/lib/auth/self-service-project";
 import { getCurrentSession } from "@/lib/auth/service";
 
 const errorText: Record<string, string> = {
@@ -20,7 +21,7 @@ const errorText: Record<string, string> = {
   "registration-unavailable":
     "Account creation is unavailable right now. Check the storage configuration and try again.",
   "self-service-signups-paused":
-    "Personal Sentry8 signups are paused while capacity is full.",
+    "Self-service project signups are paused while capacity is full.",
 };
 
 export default async function RegisterPage({ searchParams }: AuthPageProps) {
@@ -30,25 +31,33 @@ export default async function RegisterPage({ searchParams }: AuthPageProps) {
       client?.productId.trim().toLowerCase() === "systemconcepts" &&
       client.selfRegistrationEnabled,
   );
-  const sentry8SignupsPaused = Boolean(
+  const selfServiceProjectPolicy = authorization && client
+    ? consumerProductPolicy(client.productId)?.selfServiceProject
+    : null;
+  const selfServiceProjectSignupsPaused = Boolean(
     authorization &&
-      client?.productId.trim().toLowerCase() === "sentry8" &&
+      client &&
+      selfServiceProjectPolicy &&
       client.selfRegistrationEnabled &&
-      !(await sentry8SelfServiceSignupsOpen()),
+      !(await selfServiceProjectSignupsOpen(selfServiceProjectPolicy)),
   );
-  const sentry8RegistrationDisabled = Boolean(
+  const selfServiceProjectRegistrationDisabled = Boolean(
     authorization &&
-      client?.productId.trim().toLowerCase() === "sentry8" &&
+      client &&
+      selfServiceProjectPolicy &&
       !client.selfRegistrationEnabled,
   );
-  const sentry8WaitlistHref = (() => {
-    if (!sentry8SignupsPaused || !client?.appOrigin) return null;
+  const selfServiceWaitlistHref = (() => {
+    if (!selfServiceProjectSignupsPaused || !selfServiceProjectPolicy || !client?.appOrigin) {
+      return null;
+    }
     try {
-      return new URL("/self-service-waitlist", client.appOrigin).toString();
+      return new URL(selfServiceProjectPolicy.waitlistPath, client.appOrigin).toString();
     } catch {
       return null;
     }
   })();
+  const appName = client?.appName.trim() || "this application";
   const current = await getCurrentSession();
   if (current) redirect(postLoginDestination(next, params.invitationToken ?? ""));
   const invitationToken = params.invitationToken ?? "";
@@ -79,17 +88,18 @@ export default async function RegisterPage({ searchParams }: AuthPageProps) {
               : undefined
           }
         />
-        {sentry8RegistrationDisabled ? (
-          <p>Sentry8 account creation is unavailable right now.</p>
-        ) : sentry8SignupsPaused ? (
+        {selfServiceProjectRegistrationDisabled ? (
+          <p>{appName} account creation is unavailable right now.</p>
+        ) : selfServiceProjectSignupsPaused ? (
           <p>
-            {sentry8WaitlistHref ? (
+            {selfServiceWaitlistHref ? (
               <>
-                <Link href={sentry8WaitlistHref}>Join the Sentry8 waitlist</Link>. No Perminister
-                or Sentry8 account will be created while signups are paused.
+                New personal project signups for {appName} are paused. {" "}
+                <Link href={selfServiceWaitlistHref}>Join the {appName} waitlist</Link>. No account
+                or personal project will be created while signups are paused.
               </>
             ) : (
-              "Visit the Sentry8 sign-in page to join the waitlist. No Perminister or Sentry8 account will be created while signups are paused."
+              `New personal project signups for ${appName} are paused. Visit ${appName} to join the waitlist. No account or personal project will be created while signups are paused.`
             )}
           </p>
         ) : (

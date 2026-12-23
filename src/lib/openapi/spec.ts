@@ -374,7 +374,7 @@ export function buildOpenApiSpec(): OpenApiDocument {
           operationId: "createConsumerSelfServiceProject",
           summary: "Create or retrieve the authenticated consumer's personal project",
           description:
-            "Requires the registered consumer client credentials and a signed-in, verified consumer session. Available only to Sentry8 clients with self-registration enabled; new provisioning may be paused while existing personal projects remain accessible.",
+            "Requires registered consumer client credentials and a signed-in, verified consumer session. Available to products configured for self-service project onboarding with self-registration enabled; new provisioning may be paused while existing personal projects remain accessible.",
           tags: ["Consumer Auth"],
           security: CONSUMER_AND_BEARER_SECURITY,
           parameters: [TRACE_ID_PARAM_REF],

@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   consumerAuthRequestContext: vi.fn(),
-  sentry8SelfServiceSignupsOpen: vi.fn(),
+  consumerProductPolicy: vi.fn(),
+  selfServiceProjectSignupsOpen: vi.fn(),
   redirect: vi.fn((destination: string): never => {
     throw new Error(`REDIRECT:${destination}`);
   }),
@@ -16,8 +17,11 @@ vi.mock("next/server", () => ({ after: vi.fn() }));
 vi.mock("@/lib/auth/consumer-auth-request-context", () => ({
   consumerAuthRequestContext: mocks.consumerAuthRequestContext,
 }));
-vi.mock("@/lib/auth/sentry8-self-service", () => ({
-  sentry8SelfServiceSignupsOpen: mocks.sentry8SelfServiceSignupsOpen,
+vi.mock("@/lib/auth/consumer-policy", () => ({
+  consumerProductPolicy: mocks.consumerProductPolicy,
+}));
+vi.mock("@/lib/auth/self-service-project", () => ({
+  selfServiceProjectSignupsOpen: mocks.selfServiceProjectSignupsOpen,
 }));
 vi.mock("@/lib/auth/coordination", () => ({
   consumePasswordRecoveryRateLimit: vi.fn(),
@@ -68,18 +72,27 @@ function redirectedUrl(): URL {
   return new URL(destination as string, "https://perminister.test");
 }
 
-describe("Sentry8 registration gate", () => {
+describe("self-service project registration gate", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.consumerProductPolicy.mockImplementation((productId: string) => ({
+      selfServiceProject: ["sentry8", "example-product"].includes(productId)
+        ? {
+            resourceIdPrefix: `${productId}-personal`,
+            signupsStatusUrlEnvVar: `${productId.toUpperCase()}_SELF_SERVICE_STATUS_URL`,
+            waitlistPath: "/self-service-waitlist",
+          }
+        : null,
+    }));
     mocks.consumerAuthRequestContext.mockResolvedValue({
       next,
       client: { productId: "sentry8", selfRegistrationEnabled: true },
       authorization: { clientId: "sentry8-client" },
     });
-    mocks.sentry8SelfServiceSignupsOpen.mockResolvedValue(false);
+    mocks.selfServiceProjectSignupsOpen.mockResolvedValue(false);
   });
 
-  it("preserves Sentry8 context when signups are paused", async () => {
+  it("preserves OAuth and invitation context when signups are paused", async () => {
     await expect(registerAction(formData())).rejects.toThrow("REDIRECT:");
 
     const destination = redirectedUrl();
@@ -90,7 +103,7 @@ describe("Sentry8 registration gate", () => {
     expect(mocks.registerAccount).not.toHaveBeenCalled();
   });
 
-  it("preserves Sentry8 context when self-registration is disabled", async () => {
+  it("preserves OAuth and invitation context when self-registration is disabled", async () => {
     mocks.consumerAuthRequestContext.mockResolvedValue({
       next,
       client: { productId: "sentry8", selfRegistrationEnabled: false },
@@ -104,5 +117,34 @@ describe("Sentry8 registration gate", () => {
     expect(destination.searchParams.get("next")).toBe(next);
     expect(destination.searchParams.get("invitationToken")).toBe("opaque-invitation-token");
     expect(mocks.registerAccount).not.toHaveBeenCalled();
+  });
+
+  it("applies the same gate to another product that opts in", async () => {
+    mocks.consumerAuthRequestContext.mockResolvedValue({
+      next,
+      client: { productId: "example-product", selfRegistrationEnabled: true },
+      authorization: { clientId: "example-product-client" },
+    });
+
+    await expect(registerAction(formData())).rejects.toThrow("REDIRECT:");
+
+    expect(redirectedUrl().searchParams.get("error")).toBe("self-service-signups-paused");
+    expect(mocks.selfServiceProjectSignupsOpen).toHaveBeenCalledWith(
+      expect.objectContaining({ resourceIdPrefix: "example-product-personal" }),
+    );
+    expect(mocks.registerAccount).not.toHaveBeenCalled();
+  });
+
+  it("leaves products without the capability on the ordinary registration flow", async () => {
+    mocks.consumerAuthRequestContext.mockResolvedValue({
+      next,
+      client: { productId: "ordinary-product", selfRegistrationEnabled: true },
+      authorization: { clientId: "ordinary-product-client" },
+    });
+
+    await expect(registerAction(formData())).rejects.toThrow("REDIRECT:");
+
+    expect(mocks.selfServiceProjectSignupsOpen).not.toHaveBeenCalled();
+    expect(redirectedUrl().searchParams.get("error")).not.toBe("self-service-signups-paused");
   });
 });

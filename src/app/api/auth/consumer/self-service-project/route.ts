@@ -1,12 +1,15 @@
-import { createHash } from "node:crypto";
+import { consumerProductPolicy } from "@/lib/auth/consumer-policy";
 import { consumerRequestContext } from "@/lib/auth/consumer-route";
 import { NO_STORE_HEADERS } from "@/lib/auth/http";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
-import { sentry8SelfServiceSignupsOpen } from "@/lib/auth/sentry8-self-service";
 import {
-  bootstrapPersonalProjectAdmin,
+  selfServiceProjectResourceId,
+  selfServiceProjectSignupsOpen,
+} from "@/lib/auth/self-service-project";
+import {
+  bootstrapSelfServiceProjectAdmin,
   getConsumerClientRecord,
-  hasPersonalProjectAdminGrant,
+  hasSelfServiceProjectAdminGrant,
 } from "@/lib/auth/service";
 
 export const runtime = "nodejs";
@@ -22,7 +25,9 @@ export const POST = withApiRoutePerformance(
         { status: 401, headers: NO_STORE_HEADERS },
       );
     }
-    if (context.client.productId.trim().toLowerCase() !== "sentry8") {
+    const productId = context.client.productId.trim().toLowerCase();
+    const policy = consumerProductPolicy(productId)?.selfServiceProject;
+    if (!policy) {
       return Response.json(
         { error: "self_service_unavailable" },
         { status: 403, headers: NO_STORE_HEADERS },
@@ -44,24 +49,22 @@ export const POST = withApiRoutePerformance(
     try {
       const clientRecord = await getConsumerClientRecord(context.client.clientId);
       const organizationId = clientRecord?.organizationId;
-      if (!organizationId || clientRecord?.productId !== context.client.productId) {
+      if (
+        !organizationId ||
+        clientRecord?.productId.trim().toLowerCase() !== productId
+      ) {
         return Response.json(
           { error: "self_service_unavailable" },
           { status: 503, headers: NO_STORE_HEADERS },
         );
       }
-      const suffix = createHash("sha256")
-        .update(context.current.subject.subjectId)
-        .digest("hex")
-        .slice(0, 24);
-      const resourceId = `sentry8-personal-${suffix}`;
-      const signupOpen = await sentry8SelfServiceSignupsOpen();
+      const resourceId = selfServiceProjectResourceId(policy, context.current.subject.subjectId);
+      const signupOpen = await selfServiceProjectSignupsOpen(policy);
       if (!signupOpen) {
-        const alreadyProvisioned = await hasPersonalProjectAdminGrant(
+        const alreadyProvisioned = await hasSelfServiceProjectAdminGrant(
           context.current.subject.subjectId,
-          context.client.productId,
+          productId,
           organizationId,
-          resourceId,
         );
         if (!alreadyProvisioned) {
           return Response.json(
@@ -70,17 +73,16 @@ export const POST = withApiRoutePerformance(
           );
         }
       } else {
-        await bootstrapPersonalProjectAdmin(
+        await bootstrapSelfServiceProjectAdmin(
           context.current.subject.subjectId,
-          context.client.productId,
+          productId,
           organizationId,
-          resourceId,
         );
       }
       return Response.json(
         {
           organizationId,
-          productId: context.client.productId,
+          productId,
           resourceId,
         },
         { headers: NO_STORE_HEADERS },

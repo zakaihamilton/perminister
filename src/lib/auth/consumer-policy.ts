@@ -2,6 +2,24 @@ import type { ResourceScope } from "./domain";
 
 export type ConsumerScopeKind = "workspace" | "project";
 
+export interface ConsumerSelfServiceProjectPolicy {
+  /** Stable product-specific namespace used to identify each user's personal project. */
+  readonly resourceIdPrefix: string;
+  /** Public JSON status endpoint; missing or unavailable configuration keeps signups closed. */
+  readonly signupsStatusUrlEnvVar: string;
+  /** Waitlist path resolved against the consumer app's registered origin. */
+  readonly waitlistPath: string;
+}
+
+/** Products absent from this map keep the normal registration flow and cannot self-provision. */
+const selfServiceProjectPolicies: Readonly<Record<string, ConsumerSelfServiceProjectPolicy>> = {
+  sentry8: {
+    resourceIdPrefix: "sentry8-personal",
+    signupsStatusUrlEnvVar: "SENTRY8_SELF_SERVICE_STATUS_URL",
+    waitlistPath: "/self-service-waitlist",
+  },
+};
+
 const ORGANIZATION_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RESOURCE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -10,6 +28,7 @@ export interface ConsumerProductPolicy {
   memberManagementAction: string;
   accountManagementAction: string;
   platformAdminActions: readonly string[];
+  selfServiceProject: ConsumerSelfServiceProjectPolicy | null;
 }
 
 export function consumerProductPolicy(productId: string): ConsumerProductPolicy | null {
@@ -24,6 +43,7 @@ export function consumerProductPolicy(productId: string): ConsumerProductPolicy 
       normalizedProductId + ":members:manage",
       normalizedProductId + ":accounts:manage",
     ],
+    selfServiceProject: selfServiceProjectPolicies[normalizedProductId] ?? null,
   };
 }
 
