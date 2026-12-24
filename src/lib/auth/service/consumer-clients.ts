@@ -234,7 +234,16 @@ function validateConsumerClientOptions(_productId: string, options: CreateConsum
   if (oauthScopes.some((scope) => ["openid", "profile", "email", "perminister_api"].includes(scope))) {
     throw new Error("OpenID identity scopes are reserved and cannot be configured as permission actions.");
   }
-  return { appName, appOrigin, redirectUris, resourceUris, oauthScopes };
+  return {
+    appName,
+    appOrigin,
+    redirectUris,
+    resourceUris,
+    oauthScopes,
+    sessionLifetimeMs: options.sessionLifetimeSeconds * 1000,
+    selfRegistrationEnabled: options.selfRegistrationEnabled,
+    selfServiceProjectEnabled: options.selfServiceProjectEnabled === true,
+  };
 }
 
 async function assertOAuthResourcesAvailable(
@@ -556,14 +565,7 @@ export async function createConsumerClient(
         consumerClientId,
         organizationId: organizationId as OrganizationId,
         productId: normalizedProductId,
-        appName: validated.appName,
-        appOrigin: validated.appOrigin,
-        redirectUris: validated.redirectUris,
-        resourceUris: validated.resourceUris,
-        oauthScopes: validated.oauthScopes,
-        sessionLifetimeMs: options.sessionLifetimeSeconds * 1000,
-        selfRegistrationEnabled: options.selfRegistrationEnabled,
-        selfServiceProjectEnabled: options.selfServiceProjectEnabled === true,
+        ...validated,
         verifier: { algorithm: "sha256", digestHex: hashHex(secret) },
         status: "active",
         createdBySubjectId: actor.subjectId,
@@ -604,13 +606,7 @@ export async function updateConsumerClient(
       await assertOAuthResourcesAvailable(found.record.consumerClientId, validated.resourceUris);
       const next: ConsumerClientRecord = {
         ...found.record,
-        appName: validated.appName,
-        appOrigin: validated.appOrigin,
-        redirectUris: validated.redirectUris,
-        resourceUris: validated.resourceUris,
-        oauthScopes: validated.oauthScopes,
-        sessionLifetimeMs: options.sessionLifetimeSeconds * 1000,
-        selfRegistrationEnabled: options.selfRegistrationEnabled,
+        ...validated,
         selfServiceProjectEnabled: options.selfServiceProjectEnabled ??
           (options.selfRegistrationEnabled && found.record.selfServiceProjectEnabled === true),
         updatedAt: new Date().toISOString(),
