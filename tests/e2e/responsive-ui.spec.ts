@@ -15,7 +15,30 @@ const previewCases = [
     name: "high-volume member list",
     path: "/ui-preview?screen=members&scenario=many-records",
   },
+  {
+    name: "product member roles",
+    path: "/ui-preview?screen=product-people&scenario=many-records",
+  },
 ] as const;
+
+for (const width of [320, 1280]) {
+  test(`product member roles and filtering at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/ui-preview?screen=product-people&scenario=many-records");
+    const filter = page.getByRole("searchbox", { name: "Filter product members" });
+    await expect(filter).toBeVisible();
+    await filter.fill("sam.long-name@example.test");
+    await expect(page.getByText(/Product access: Admin · Project roles: Manager, Viewer/)).toBeVisible();
+    await expect(page.getByText(/project-bravo|project-charlie/)).toHaveCount(0);
+    await page.getByRole("button", { name: "Clear filter" }).click();
+    await expect(page.getByText(/Product access: Owner · Product role: Editor/)).toBeVisible();
+    const dimensions = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }));
+    expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth);
+  });
+}
 
 for (const width of widths) {
   for (const theme of themes) {
