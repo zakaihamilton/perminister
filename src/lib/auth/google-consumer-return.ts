@@ -1,7 +1,6 @@
 import "server-only";
 
 import { getConsumerOAuthAuthorizationClient } from "./consumer-oauth-client";
-import { consumerProductPolicy } from "./consumer-policy";
 import {
   consumerAuthorizationErrorCallback,
   legacyConsumerAuthorizationEnabled,
@@ -11,7 +10,7 @@ import {
 import { assertOpaqueId } from "./domain";
 import { NO_STORE_HEADERS, publicRedirectResponse } from "./http";
 import { getConfiguredOidcIssuer } from "./oidc";
-import { selfServiceProjectSignupsOpen } from "./self-service-project";
+import { consumerSignupStatus } from "./self-service";
 
 export type GoogleConsumerError =
   | "google_cancelled"
@@ -46,8 +45,7 @@ export async function googleConsumerSignupAllowed(
   context: NonNullable<Awaited<ReturnType<typeof resolveGoogleConsumerReturn>>>,
 ): Promise<boolean> {
   if (!context.client.profile.selfRegistrationEnabled) return false;
-  const policy = consumerProductPolicy(context.client.profile.productId)?.selfServiceProject;
-  return policy ? selfServiceProjectSignupsOpen(policy) : true;
+  return (await consumerSignupStatus(context.client.profile.consumerClientId)).open;
 }
 
 export function googleConsumerErrorRedirect(

@@ -15,8 +15,8 @@ import {
   type SubjectRecord,
 } from "../domain";
 import { emailIdentityKey } from "../email-identity";
+import { personalProjectId } from "../self-service";
 import { authMutationQueue } from "../mutation-queue";
-import { selfServiceProjectResourceId } from "../self-service-project";
 import { createAdminProvisionedSubject } from "./core";
 import { createRoleMembershipRecord } from "./membership-record";
 import { createPasswordCredential } from "./passwords";
@@ -73,13 +73,6 @@ export interface ConsumerAccountView {
   username: string;
   status: "active" | "disabled";
   platformAdmin: boolean;
-}
-
-export class SelfServiceProjectGrantUnavailableError extends Error {
-  constructor() {
-    super("Personal project access is unavailable.");
-    this.name = "SelfServiceProjectGrantUnavailableError";
-  }
 }
 
 function consumerResourceScope(
@@ -636,20 +629,20 @@ export const revokeWorkspaceGrants = consumerResourceAdminOperation("revoke", "w
 export const bootstrapProjectAdmin = consumerResourceAdminOperation("bootstrap", "project");
 export const revokeProjectGrants = consumerResourceAdminOperation("revoke", "project");
 
-/** Grant a verified consumer only their configured deterministic personal project. */
-export async function bootstrapSelfServiceProjectAdmin(
+/** Grant a verified consumer only their deterministic personal project. */
+export async function bootstrapPersonalProjectAdmin(
   actorId: SubjectId,
   productIdInput: string,
   organizationIdInput: string,
+  resourceIdInput: string,
 ): Promise<void> {
   const productId = validateProductId(productIdInput);
-  const policy = consumerProductPolicy(productId)?.selfServiceProject;
-  if (!policy) {
+  const organizationId = organizationIdInput.trim().toLowerCase() as OrganizationId;
+  const resourceId = resourceIdInput.trim().toLowerCase();
+  assertOpaqueId(organizationId);
+  if (resourceId !== personalProjectId(productId, actorId)) {
     throw new Error("Personal project access is unavailable.");
   }
-  const organizationId = organizationIdInput.trim().toLowerCase() as OrganizationId;
-  const resourceId = selfServiceProjectResourceId(policy, actorId);
-  assertOpaqueId(organizationId);
   const scope = validateScope({
     kind: "project",
     organizationId,
@@ -684,8 +677,10 @@ export async function bootstrapSelfServiceProjectAdmin(
       if (!actions) throw new Error("Personal project administration is unavailable.");
       const currentGrant = consumerMemberGrant(membership, scope);
       if (currentGrant) {
-        if (currentGrant.status === "active" && currentGrant.accessRole?.name === "admin") return;
-        throw new SelfServiceProjectGrantUnavailableError();
+        if (currentGrant.status !== "active" || currentGrant.accessRole?.name !== "admin") {
+          throw new Error("Personal project access has been changed.");
+        }
+        return;
       }
       const grant = roleGrant(
         productId,
@@ -693,8 +688,9 @@ export async function bootstrapSelfServiceProjectAdmin(
         scope,
         "admin",
         actions,
+        currentGrant ?? undefined,
       );
-      await persistRecord(grant, "consumer.self-service-project-bootstrapped", {
+      await persistRecord(grant, "consumer.personal-project-bootstrapped", {
         kind: "subject",
         subjectId: actorId,
       });
@@ -702,16 +698,16 @@ export async function bootstrapSelfServiceProjectAdmin(
   );
 }
 
-export async function hasSelfServiceProjectAdminGrant(
+export async function hasPersonalProjectAdminGrant(
   actorId: SubjectId,
   productIdInput: string,
   organizationIdInput: string,
+  resourceIdInput: string,
 ): Promise<boolean> {
   const productId = validateProductId(productIdInput);
-  const policy = consumerProductPolicy(productId)?.selfServiceProject;
-  if (!policy) return false;
+  if (resourceIdInput.trim().toLowerCase() !== personalProjectId(productId, actorId)) return false;
   const organizationId = organizationIdInput.trim().toLowerCase();
-  const resourceId = selfServiceProjectResourceId(policy, actorId);
+  const resourceId = resourceIdInput.trim().toLowerCase();
   const scope = validateScope({
     kind: "project",
     organizationId: organizationId as OrganizationId,

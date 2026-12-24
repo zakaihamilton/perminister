@@ -25,8 +25,8 @@ vi.mock("jose", () => ({ createRemoteJWKSet: () => ({}), jwtVerify: mocks.verify
 vi.mock("../../src/lib/auth/consumer-oauth-client", () => ({
   getConsumerOAuthAuthorizationClient: mocks.clientLookup,
 }));
-vi.mock("../../src/lib/auth/self-service-project", () => ({
-  selfServiceProjectSignupsOpen: mocks.signupOpen,
+vi.mock("../../src/lib/auth/self-service", () => ({
+  consumerSignupStatus: mocks.signupOpen,
 }));
 vi.mock("../../src/lib/auth/oidc", () => ({
   getConfiguredOidcIssuer: () => "https://identity.example",
@@ -44,7 +44,7 @@ import { handleGoogleLoginCallback } from "../../src/lib/auth/google-oauth";
 const clientId = "11111111-1111-4111-8111-111111111111";
 const state = "s".repeat(43);
 const nonce = "n".repeat(43);
-const callback = "https://sentry8.example/auth/perminister/callback";
+const callback = "https://example-product.example/auth/perminister/callback";
 const next = `/oauth/authorize?${new URLSearchParams({
   client_id: clientId,
   redirect_uri: callback,
@@ -81,17 +81,17 @@ beforeEach(() => {
   mocks.clientLookup.mockResolvedValue({
     oauthClientId: clientId,
     oauthClientType: "confidential",
-    clientName: "Sentry8",
+    clientName: "Example product",
     profile: {
       consumerClientId: clientId,
-      productId: "sentry8",
+      productId: "example-product",
       status: "active",
       selfRegistrationEnabled: true,
     },
     redirectUris: [callback],
     registrationScopes: null,
   });
-  mocks.signupOpen.mockResolvedValue(false);
+  mocks.signupOpen.mockResolvedValue({ open: false });
   mocks.verify.mockResolvedValue({ payload: {
     sub: "google-sub", email: "user@example.com", email_verified: true, nonce,
   } });
@@ -138,7 +138,7 @@ describe("Google OAuth consumer return", () => {
   });
 
   it("allows account creation when registration is open", async () => {
-    mocks.signupOpen.mockResolvedValue(true);
+    mocks.signupOpen.mockResolvedValue({ open: true });
     mocks.signIn.mockResolvedValue({ subjectId: "new" });
     mocks.createSession.mockResolvedValue({ token: "session" });
     await handleGoogleLoginCallback(request({ state, code: "code" }));

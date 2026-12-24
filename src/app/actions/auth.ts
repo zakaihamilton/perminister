@@ -4,7 +4,6 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { consumerAuthRequestContext } from "@/lib/auth/consumer-auth-request-context";
-import { consumerProductPolicy } from "@/lib/auth/consumer-policy";
 import {
   consumePasswordRecoveryRateLimit,
   passwordRecoveryRequesterKey,
@@ -15,7 +14,7 @@ import {
   sendRecoveryEmail,
   sendVerificationEmail,
 } from "@/lib/auth/mail";
-import { selfServiceProjectSignupsOpen } from "@/lib/auth/self-service-project";
+import { consumerSignupStatus } from "@/lib/auth/self-service";
 import {
   acceptOrganizationInvitation,
   completeEmailAction,
@@ -35,30 +34,25 @@ export async function registerAction(formData: FormData): Promise<void> {
   const email = firstValue(formData, "email");
   const password = firstValue(formData, "password");
   const invitationToken = firstValue(formData, "invitationToken");
-  const { next, client, authorization } = await consumerAuthRequestContext(
-    firstValue(formData, "next"),
-    { ignoreLookupErrors: true },
-  );
+  const { next, client, authorization } = await consumerAuthRequestContext(firstValue(formData, "next"));
   const invitationQuery = invitationToken
     ? `&invitationToken=${encodeURIComponent(invitationToken)}`
     : "";
   const nextQuery = next ? `&next=${encodeURIComponent(next)}` : "";
-  const selfServiceProjectPolicy = client
-    ? consumerProductPolicy(client.productId)?.selfServiceProject
-    : null;
-  if (authorization && client && selfServiceProjectPolicy) {
+  if (authorization && client) {
     if (!client.selfRegistrationEnabled) {
-      redirect(`/register?error=registration-unavailable${invitationQuery}${nextQuery}`);
-    }
-    if (!(await selfServiceProjectSignupsOpen(selfServiceProjectPolicy))) {
+      const invited = invitationToken &&
+        (await hasActiveInvitationForEmail(invitationToken, email).catch(() => false));
+      if (!invited) {
+        redirect(`/register?error=registration-unavailable${invitationQuery}${nextQuery}`);
+      }
+    } else if (!(await consumerSignupStatus(client.consumerClientId)).open) {
       redirect(`/register?error=self-service-signups-paused${invitationQuery}${nextQuery}`);
     }
   }
   let consumerLoginIdentifier: { productId: string; username: string } | undefined;
-  if (authorization && client?.productId.trim().toLowerCase() === "systemconcepts") {
-    if (!client.selfRegistrationEnabled) {
-      redirect(`/register?error=registration-unavailable${invitationQuery}${nextQuery}`);
-    }
+  if (authorization && client?.selfRegistrationEnabled &&
+    client.productId.trim().toLowerCase() === "systemconcepts") {
     const username = firstValue(formData, "systemConceptsId").trim().toLowerCase();
     if (!/^[a-z0-9_-]{1,254}$/.test(username)) {
       redirect(`/register?error=invalid-systemconcepts-id${invitationQuery}${nextQuery}`);

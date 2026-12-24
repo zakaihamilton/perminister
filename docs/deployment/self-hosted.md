@@ -48,9 +48,9 @@ manually when that access is blocked.
 Use `PERMINISTER_PUBLIC_ORIGIN=https://perminister.example.com` as the canonical browser URL,
 without a path or trailing slash. Set `PERMINISTER_OIDC_ISSUER` to that same HTTPS origin; this is
 Perminister's own issuer URL and is separate from `PERMINISTER_LOGIN_OIDC_ISSUER`, which names the
-optional external login provider. Register the exact Sentry8 redirect URI with Perminister's client
+optional external login provider. Register the exact application redirect URI with Perminister's client
 configuration. Make the CA that signs internal ingress or IdP certificates trusted by browsers,
-Sentry8, and the app container. For a private CA, use the Compose CA override below or mount a
+the application, and the app container. For a private CA, use the Compose CA override below or mount a
 ConfigMap/Secret into the Helm pod and set `NODE_EXTRA_CA_CERTS` to its path.
 
 ## Install with Docker Compose and PostgreSQL
@@ -233,7 +233,7 @@ extraVolumeMounts:
 Set `NODE_EXTRA_CA_CERTS=/run/certs/customer-ca.pem` in the config Secret. The app and PostgreSQL
 migration Job both read that optional setting.
 
-## First administrator and Sentry8
+## First administrator and application sign-in
 
 Register the initial operator in `PERMINISTER_ADMIN_EMAILS` before the first sign-in. Create the
 account at `/register` using a local password and verify its email through the configured SMTP
@@ -241,12 +241,12 @@ relay, or sign in through the configured OIDC provider with an IdP-verified matc
 administrator role is granted to a verified account whose email matches the configured list. Keep
 at least one administrator email in that list and protect it as deployment configuration.
 
-From the Sentry8 network, verify that the canonical origin resolves and that
+From the application network, verify that the canonical origin resolves and that
 `https://perminister.example.com/.well-known/openid-configuration` returns Perminister's issuer,
-authorization, token, and JWKS endpoints. Register Sentry8 as an application client in Perminister
-with Sentry8's exact callback URL and required scopes. Configure Sentry8 to use that origin as its
-OIDC issuer. Sentry8 and the user's browser must both be able to reach the on-prem HTTPS origin; the
-browser completes authorization at `/oauth/authorize`, while Sentry8 exchanges the returned code at
+authorization, token, and JWKS endpoints. Register the application as a client in Perminister
+with its exact callback URL and required scopes. Configure the application to use that origin as its
+OIDC issuer. The application and the user's browser must both be able to reach the on-prem HTTPS origin; the
+browser completes authorization at `/oauth/authorize`, while the application exchanges the returned code at
 `/oauth/token`. The existing registration and authorization contracts are unchanged.
 
 ## Upgrades, backup, and restore

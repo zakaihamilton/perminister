@@ -5,9 +5,8 @@ import { AuthPageFeedback } from "@/components/auth-page-feedback";
 import { AuthPageFrame } from "@/components/auth-page-frame";
 import { PasswordField } from "@/components/password-field";
 import { type AuthPageProps, authPageContext } from "@/lib/auth/auth-page-context";
-import { consumerProductPolicy } from "@/lib/auth/consumer-policy";
 import { postLoginDestination } from "@/lib/auth/login-redirect";
-import { selfServiceProjectSignupsOpen } from "@/lib/auth/self-service-project";
+import { consumerSignupStatus } from "@/lib/auth/self-service";
 import { getCurrentSession } from "@/lib/auth/service";
 
 const errorText: Record<string, string> = {
@@ -21,7 +20,7 @@ const errorText: Record<string, string> = {
   "registration-unavailable":
     "Account creation is unavailable right now. Check the storage configuration and try again.",
   "self-service-signups-paused":
-    "Self-service project signups are paused while capacity is full.",
+    "New signups are paused right now.",
 };
 
 export default async function RegisterPage({ searchParams }: AuthPageProps) {
@@ -31,33 +30,11 @@ export default async function RegisterPage({ searchParams }: AuthPageProps) {
       client?.productId.trim().toLowerCase() === "systemconcepts" &&
       client.selfRegistrationEnabled,
   );
-  const selfServiceProjectPolicy = authorization && client
-    ? consumerProductPolicy(client.productId)?.selfServiceProject
-    : null;
-  const selfServiceProjectSignupsPaused = Boolean(
-    authorization &&
-      client &&
-      selfServiceProjectPolicy &&
-      client.selfRegistrationEnabled &&
-      !(await selfServiceProjectSignupsOpen(selfServiceProjectPolicy)),
-  );
-  const selfServiceProjectRegistrationDisabled = Boolean(
-    authorization &&
-      client &&
-      selfServiceProjectPolicy &&
-      !client.selfRegistrationEnabled,
-  );
-  const selfServiceWaitlistHref = (() => {
-    if (!selfServiceProjectSignupsPaused || !selfServiceProjectPolicy || !client?.appOrigin) {
-      return null;
-    }
-    try {
-      return new URL(selfServiceProjectPolicy.waitlistPath, client.appOrigin).toString();
-    } catch {
-      return null;
-    }
-  })();
-  const appName = client?.appName.trim() || "this application";
+  const registrationDisabled = Boolean(authorization && client && !client.selfRegistrationEnabled && !params.invitationToken);
+  const signupStatus = authorization && client?.selfRegistrationEnabled
+    ? await consumerSignupStatus(client.consumerClientId)
+    : { open: true, waitlistUrl: null };
+  const signupsPaused = !signupStatus.open;
   const current = await getCurrentSession();
   if (current) redirect(postLoginDestination(next, params.invitationToken ?? ""));
   const invitationToken = params.invitationToken ?? "";
@@ -75,11 +52,7 @@ export default async function RegisterPage({ searchParams }: AuthPageProps) {
       </header>
       <AuthCard className="auth-card" aria-labelledby="register-title">
         <AuthPageFeedback
-          error={
-            selfServiceProjectSignupsPaused && params.error === "self-service-signups-paused"
-              ? undefined
-              : params.error
-          }
+          error={params.error}
           errorText={errorText}
           notice={params.notice}
           noticeText={{
@@ -92,18 +65,17 @@ export default async function RegisterPage({ searchParams }: AuthPageProps) {
               : undefined
           }
         />
-        {selfServiceProjectRegistrationDisabled ? (
-          <p>{appName} account creation is unavailable right now.</p>
-        ) : selfServiceProjectSignupsPaused ? (
+        {registrationDisabled ? (
+          <p>Account creation is unavailable right now.</p>
+        ) : signupsPaused ? (
           <p>
-            {selfServiceWaitlistHref ? (
+            {signupStatus.waitlistUrl ? (
               <>
-                New personal project signups for {appName} are paused. {" "}
-                <Link href={selfServiceWaitlistHref}>Join the {appName} waitlist</Link>. No account
-                or personal project will be created while signups are paused.
+                <Link href={signupStatus.waitlistUrl}>Join the waitlist</Link>. No account will be
+                created while signups are paused.
               </>
             ) : (
-              `New personal project signups for ${appName} are paused. Visit ${appName} to join the waitlist. No account or personal project will be created while signups are paused.`
+              "No account will be created while signups are paused."
             )}
           </p>
         ) : (

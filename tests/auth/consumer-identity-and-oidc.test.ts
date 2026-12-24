@@ -131,7 +131,7 @@ describe("consumer identity migration and management", () => {
     ).resolves.toMatchObject({ subject: { subjectId: projectAppId } });
   });
 
-  it("requires Sentry8 password setup, invalidates pending sessions, and clears on recovery", async () => {
+  it("requires Example product password setup, invalidates pending sessions, and clears on recovery", async () => {
     const temporaryPassword = "Temporary password 123!";
     const newPassword = "Chosen password 456!";
     const registered = await service.registerAccount(
@@ -143,24 +143,24 @@ describe("consumer identity migration and management", () => {
       emailVerificationExempt: true,
     };
     store.seed(ready as AuthRecord);
-    seedConsumerProductMembership(store, registered.subjectId, "sentry8");
+    seedConsumerProductMembership(store, registered.subjectId, "example-product");
 
     const oldSession = await service.createConsumerSession(
       registered.subjectId,
-      "sentry8-client",
-      "sentry8",
+      "example-product-client",
+      "example-product",
     );
     const pending = { ...ready, passwordChangeRequired: true };
     store.seed(pending as AuthRecord);
 
     await expect(
-      service.getConsumerSessionFromToken(oldSession.token, "sentry8-client"),
+      service.getConsumerSessionFromToken(oldSession.token, "example-product-client"),
     ).resolves.toBeNull();
     await expect(
       service.createConsumerSession(
         registered.subjectId,
-        "sentry8-client",
-        "sentry8",
+        "example-product-client",
+        "example-product",
       ),
     ).rejects.toThrow("Required password setup is not complete.");
     await expect(
@@ -184,10 +184,10 @@ describe("consumer identity migration and management", () => {
       authVersion: registered.authVersion + 1,
     });
     await expect(
-      service.getConsumerSessionFromToken(oldSession.token, "sentry8-client"),
+      service.getConsumerSessionFromToken(oldSession.token, "example-product-client"),
     ).resolves.toBeNull();
     await expect(
-      service.authenticate("setup@example.com", newPassword, "sentry8"),
+      service.authenticate("setup@example.com", newPassword, "example-product"),
     ).resolves.toMatchObject({ passwordChangeRequired: false });
     await expect(
       service.completeRequiredPasswordChange(
@@ -223,7 +223,7 @@ describe("consumer identity migration and management", () => {
       service.authenticate(
         "recovery-setup@example.com",
         newPassword,
-        "sentry8",
+        "example-product",
       ),
     ).resolves.toMatchObject({ passwordChangeRequired: false });
   });

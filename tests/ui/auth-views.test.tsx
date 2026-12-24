@@ -38,8 +38,8 @@ describe("authorization and invitation views", () => {
           responseType: "code",
           state: "s".repeat(43),
           nonce: null,
-          scope: "sentry8:project:read",
-          scopes: ["sentry8:project:read"],
+          scope: "example-product:project:read",
+          scopes: ["example-product:project:read"],
           prompt: null,
           codeChallenge: "c".repeat(43),
         }}

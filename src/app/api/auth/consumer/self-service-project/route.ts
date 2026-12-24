@@ -1,16 +1,11 @@
-import { consumerProductPolicy } from "@/lib/auth/consumer-policy";
 import { consumerRequestContext } from "@/lib/auth/consumer-route";
 import { NO_STORE_HEADERS } from "@/lib/auth/http";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
+import { consumerSignupStatus, personalProjectId } from "@/lib/auth/self-service";
 import {
-  selfServiceProjectResourceId,
-  selfServiceProjectSignupsOpen,
-} from "@/lib/auth/self-service-project";
-import {
-  bootstrapSelfServiceProjectAdmin,
+  bootstrapPersonalProjectAdmin,
   getConsumerClientRecord,
-  hasSelfServiceProjectAdminGrant,
-  SelfServiceProjectGrantUnavailableError,
+  hasPersonalProjectAdminGrant,
 } from "@/lib/auth/service";
 
 export const runtime = "nodejs";
@@ -26,17 +21,9 @@ export const POST = withApiRoutePerformance(
         { status: 401, headers: NO_STORE_HEADERS },
       );
     }
-    const productId = context.client.productId.trim().toLowerCase();
-    const policy = consumerProductPolicy(productId)?.selfServiceProject;
-    if (!policy) {
+    if (!context.client.selfRegistrationEnabled || !context.client.selfServiceProjectEnabled) {
       return Response.json(
         { error: "self_service_unavailable" },
-        { status: 403, headers: NO_STORE_HEADERS },
-      );
-    }
-    if (!context.client.selfRegistrationEnabled) {
-      return Response.json(
-        { error: "self_registration_disabled" },
         { status: 403, headers: NO_STORE_HEADERS },
       );
     }
@@ -50,22 +37,22 @@ export const POST = withApiRoutePerformance(
     try {
       const clientRecord = await getConsumerClientRecord(context.client.clientId);
       const organizationId = clientRecord?.organizationId;
-      if (
-        !organizationId ||
-        clientRecord?.productId.trim().toLowerCase() !== productId
-      ) {
+      if (!organizationId || clientRecord?.status !== "active" ||
+        !clientRecord.selfRegistrationEnabled || !clientRecord.selfServiceProjectEnabled ||
+        clientRecord.productId !== context.client.productId) {
         return Response.json(
           { error: "self_service_unavailable" },
           { status: 503, headers: NO_STORE_HEADERS },
         );
       }
-      const resourceId = selfServiceProjectResourceId(policy, context.current.subject.subjectId);
-      const signupOpen = await selfServiceProjectSignupsOpen(policy);
+      const resourceId = personalProjectId(context.client.productId, context.current.subject.subjectId);
+      const { open: signupOpen } = await consumerSignupStatus(context.client.clientId);
       if (!signupOpen) {
-        const alreadyProvisioned = await hasSelfServiceProjectAdminGrant(
+        const alreadyProvisioned = await hasPersonalProjectAdminGrant(
           context.current.subject.subjectId,
-          productId,
+          context.client.productId,
           organizationId,
+          resourceId,
         );
         if (!alreadyProvisioned) {
           return Response.json(
@@ -74,27 +61,22 @@ export const POST = withApiRoutePerformance(
           );
         }
       } else {
-        await bootstrapSelfServiceProjectAdmin(
+        await bootstrapPersonalProjectAdmin(
           context.current.subject.subjectId,
-          productId,
+          context.client.productId,
           organizationId,
+          resourceId,
         );
       }
       return Response.json(
         {
           organizationId,
-          productId,
+          productId: context.client.productId,
           resourceId,
         },
         { headers: NO_STORE_HEADERS },
       );
-    } catch (error) {
-      if (error instanceof SelfServiceProjectGrantUnavailableError) {
-        return Response.json(
-          { error: "self_service_unavailable" },
-          { status: 403, headers: NO_STORE_HEADERS },
-        );
-      }
+    } catch {
       return Response.json(
         { error: "self_service_unavailable" },
         { status: 503, headers: NO_STORE_HEADERS },

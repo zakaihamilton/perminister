@@ -17,7 +17,7 @@ vi.mock("../../src/lib/auth/storage/spaces", () => ({
   createSpacesAuthStoreFromEnv: () => mocks.store,
 }));
 
-const SENTRY8_CLIENT_ID = "12121212-1212-4121-8121-121212121212";
+const EXAMPLE_CLIENT_ID = "12121212-1212-4121-8121-121212121212";
 const SERVICE_PRINCIPAL_ID = "78787878-7878-4787-8787-787878787878";
 const SERVICE_API_KEY_ID = "89898989-8989-4898-8898-898989898989";
 const SERVICE_API_KEY_TOKEN = `pmk_${SERVICE_API_KEY_ID}_${"b".repeat(43)}`;
@@ -178,11 +178,11 @@ describe("security hardening regressions", () => {
     ).resolves.toEqual({ authorized: true, subjectId: SUBJECT_ID });
   });
 
-  it("scopes Sentry8 consumer recovery tokens to non-admin accounts with Sentry8 entitlement", async () => {
+  it("scopes Example product consumer recovery tokens to non-admin accounts with Example product entitlement", async () => {
     seedConsumerClient(store, {
-      consumerClientId: SENTRY8_CLIENT_ID as never,
-      productId: "sentry8",
-      appName: "Sentry8",
+      consumerClientId: EXAMPLE_CLIENT_ID as never,
+      productId: "example-product",
+      appName: "Example product",
       resourceUris: [],
       oauthScopes: [],
     });
@@ -193,11 +193,11 @@ describe("security hardening regressions", () => {
     store.seed({ ...nonSentryUser, emailVerifiedAt: new Date().toISOString() });
 
     const sentryMember = await service.registerAccount(
-      "member@sentry8.example",
-      "sentry8-member-password-123",
+      "member@example-product.example",
+      "example-product-member-password-123",
     );
     store.seed({ ...sentryMember, emailVerifiedAt: new Date().toISOString() });
-    seedConsumerProductMembership(store, sentryMember.subjectId, "sentry8");
+    seedConsumerProductMembership(store, sentryMember.subjectId, "example-product");
 
     const adminUser = await service.registerAccount(
       "admin@perminister.example",
@@ -207,23 +207,23 @@ describe("security hardening regressions", () => {
     vi.stubEnv("PERMINISTER_ADMIN_EMAILS", "admin@perminister.example");
 
     await expect(
-      service.issueConsumerRecoveryAction("other@example.com", "sentry8", SENTRY8_CLIENT_ID),
+      service.issueConsumerRecoveryAction("other@example.com", "example-product", EXAMPLE_CLIENT_ID),
     ).resolves.toBeNull();
     await expect(
       service.issueConsumerRecoveryAction(
         "admin@perminister.example",
-        "sentry8",
-        SENTRY8_CLIENT_ID,
+        "example-product",
+        EXAMPLE_CLIENT_ID,
       ),
     ).resolves.toBeNull();
     await expect(
       service.issueConsumerRecoveryAction(
-        "member@sentry8.example",
-        "sentry8",
-        SENTRY8_CLIENT_ID,
+        "member@example-product.example",
+        "example-product",
+        EXAMPLE_CLIENT_ID,
       ),
     ).resolves.toMatchObject({
-      email: "member@sentry8.example",
+      email: "member@example-product.example",
       token: expect.any(String),
     });
   });

@@ -74,21 +74,20 @@ export {
   updateConsumerClient,
 } from "./service/consumer-clients";
 export {
+  bootstrapPersonalProjectAdmin,
   bootstrapProjectAdmin,
-  bootstrapSelfServiceProjectAdmin,
   bootstrapWorkspaceAdmin,
   type ConsumerAccountView,
   type ConsumerMemberScopeInput,
   type ConsumerScopedMemberView,
   createConsumerAccount,
   createConsumerMember,
-  hasSelfServiceProjectAdminGrant,
+  hasPersonalProjectAdminGrant,
   listConsumerAccounts,
   listConsumerMembers,
   removeConsumerMember,
   revokeProjectGrants,
   revokeWorkspaceGrants,
-  SelfServiceProjectGrantUnavailableError,
   updateConsumerAccount,
   updateConsumerMember,
 } from "./service/consumer-members";

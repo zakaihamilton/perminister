@@ -49,6 +49,7 @@ export interface ConsumerClientSummary {
   oauthScopes: readonly string[];
   sessionLifetimeMs: number;
   selfRegistrationEnabled: boolean;
+  selfServiceProjectEnabled: boolean;
   status: ConsumerClientRecord["status"];
   createdAt: string;
   updatedAt: string;
@@ -68,6 +69,7 @@ export interface CreateConsumerClientOptions {
   oauthScopes?: readonly string[];
   sessionLifetimeSeconds: number;
   selfRegistrationEnabled: boolean;
+  selfServiceProjectEnabled?: boolean;
 }
 
 export interface ConsumerOAuthAuthorizationClient {
@@ -90,6 +92,7 @@ function consumerClientSummary(record: ConsumerClientRecord): ConsumerClientSumm
     oauthScopes: record.oauthScopes ?? [],
     sessionLifetimeMs: effectiveConsumerSessionLifetimeMs(record.sessionLifetimeMs),
     selfRegistrationEnabled: record.selfRegistrationEnabled,
+    selfServiceProjectEnabled: record.selfServiceProjectEnabled === true,
     status: record.status,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
@@ -216,6 +219,12 @@ function validateConsumerClientOptions(_productId: string, options: CreateConsum
   if (typeof options.selfRegistrationEnabled !== "boolean") {
     throw new Error("Choose whether self-registration is enabled.");
   }
+  if (options.selfServiceProjectEnabled !== undefined && typeof options.selfServiceProjectEnabled !== "boolean") {
+    throw new Error("Choose whether personal project provisioning is enabled.");
+  }
+  if (options.selfServiceProjectEnabled && !options.selfRegistrationEnabled) {
+    throw new Error("Personal project provisioning requires public registration.");
+  }
   const redirectUris = normalizeOAuthRedirectUriList(options.redirectUris ?? [], "redirect URIs");
   const resourceUris = normalizeOAuthUriList(options.resourceUris ?? [], "resource URIs");
   const oauthScopes = parseOAuthScopeList((options.oauthScopes ?? []).join(" "));
@@ -225,7 +234,16 @@ function validateConsumerClientOptions(_productId: string, options: CreateConsum
   if (oauthScopes.some((scope) => ["openid", "profile", "email", "perminister_api"].includes(scope))) {
     throw new Error("OpenID identity scopes are reserved and cannot be configured as permission actions.");
   }
-  return { appName, appOrigin, redirectUris, resourceUris, oauthScopes };
+  return {
+    appName,
+    appOrigin,
+    redirectUris,
+    resourceUris,
+    oauthScopes,
+    sessionLifetimeMs: options.sessionLifetimeSeconds * 1000,
+    selfRegistrationEnabled: options.selfRegistrationEnabled,
+    selfServiceProjectEnabled: options.selfServiceProjectEnabled === true,
+  };
 }
 
 async function assertOAuthResourcesAvailable(
@@ -547,13 +565,7 @@ export async function createConsumerClient(
         consumerClientId,
         organizationId: organizationId as OrganizationId,
         productId: normalizedProductId,
-        appName: validated.appName,
-        appOrigin: validated.appOrigin,
-        redirectUris: validated.redirectUris,
-        resourceUris: validated.resourceUris,
-        oauthScopes: validated.oauthScopes,
-        sessionLifetimeMs: options.sessionLifetimeSeconds * 1000,
-        selfRegistrationEnabled: options.selfRegistrationEnabled,
+        ...validated,
         verifier: { algorithm: "sha256", digestHex: hashHex(secret) },
         status: "active",
         createdBySubjectId: actor.subjectId,
@@ -594,13 +606,9 @@ export async function updateConsumerClient(
       await assertOAuthResourcesAvailable(found.record.consumerClientId, validated.resourceUris);
       const next: ConsumerClientRecord = {
         ...found.record,
-        appName: validated.appName,
-        appOrigin: validated.appOrigin,
-        redirectUris: validated.redirectUris,
-        resourceUris: validated.resourceUris,
-        oauthScopes: validated.oauthScopes,
-        sessionLifetimeMs: options.sessionLifetimeSeconds * 1000,
-        selfRegistrationEnabled: options.selfRegistrationEnabled,
+        ...validated,
+        selfServiceProjectEnabled: options.selfServiceProjectEnabled ??
+          (options.selfRegistrationEnabled && found.record.selfServiceProjectEnabled === true),
         updatedAt: new Date().toISOString(),
       };
       await persistRecord(next, "consumer-client.updated", {

@@ -79,6 +79,10 @@ export function ConsumerClientCard({
           <dd>{client.selfRegistrationEnabled ? "Enabled" : "Disabled"}</dd>
         </div>
         <div>
+          <dt>Personal project provisioning</dt>
+          <dd>{client.selfServiceProjectEnabled ? "Enabled" : "Disabled"}</dd>
+        </div>
+        <div>
           <dt>Created</dt>
           <dd>
             <time dateTime={client.createdAt}>

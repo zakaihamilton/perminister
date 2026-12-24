@@ -9,7 +9,7 @@ import {
   ConsumerClientMultilineField,
   ConsumerClientOriginField,
 } from "@/components/consumer-client-form-fields";
-import { CustomDropdown } from "@/components/custom-dropdown";
+import { ConsumerRegistrationFields } from "@/components/consumer-registration-fields";
 import { submitStableAction } from "@/lib/action-client";
 import type { ConsumerClientSummary } from "@/lib/auth/service";
 
@@ -126,20 +126,11 @@ export function ConsumerClientSettingsForm({
               defaultValue={client.sessionLifetimeMs / (60 * 60 * 1000)}
             />
           </label>
-          <label htmlFor="app-client-registration">
-            Registration policy
-            <CustomDropdown
-              aria-label="Registration policy"
-              id="app-client-registration"
-              name="selfRegistrationEnabled"
-              required
-              defaultValue={client.selfRegistrationEnabled ? "true" : "false"}
-              options={[
-                { value: "false", label: "Invite only" },
-                { value: "true", label: "Public registration" },
-              ]}
-            />
-          </label>
+          <ConsumerRegistrationFields
+            id="app-client"
+            registrationEnabled={client.selfRegistrationEnabled}
+            projectEnabled={client.selfServiceProjectEnabled}
+          />
         </div>
         <p className="form-hint">
           Session lifetime is capped at 30 days. Choose the shortest duration your app supports.
