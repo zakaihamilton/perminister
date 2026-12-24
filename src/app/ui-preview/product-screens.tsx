@@ -34,6 +34,7 @@ import {
   accessRoles,
   client,
   organizationId,
+  projectRoleGrants,
   type PreviewContext,
   products,
 } from "./fixtures";
@@ -60,10 +61,14 @@ export function ProductPreviewScreens({ context }: { context: PreviewContext }) 
     membership: {
       ...member.membership,
       productId: "field-notes" as ProductMemberView["membership"]["productId"],
-      permissionGrants:
-        member.membership.subjectId === previewMembers[0]?.membership.subjectId
+      permissionGrants: [
+        ...(member.membership.subjectId === previewMembers[0]?.membership.subjectId
           ? previewGrants
-          : [],
+          : []),
+        ...projectRoleGrants.filter(
+          (grant) => grant.subjectId === member.membership.subjectId,
+        ),
+      ],
     },
   }));
   const previewProductMember = previewProductMembers[0];

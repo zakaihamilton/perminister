@@ -161,6 +161,60 @@ export const grants: MembershipRecord[] = [
   },
 ];
 
+export const projectRoleGrants: MembershipRecord[] = [
+  {
+    kind: "membership",
+    schemaVersion: 1,
+    membershipId: "preview-project-admin" as MembershipId,
+    subjectId,
+    scope: { ...fieldNotesScope, kind: "project", projectId: "project-alpha" },
+    grants: [
+      {
+        scope: { ...fieldNotesScope, kind: "project", projectId: "project-alpha" },
+        actions: ["notes:read", "notes:write"],
+      },
+    ],
+    accessRole: { id: "preview-sentry8-admin", name: "admin" },
+    status: "active",
+    createdAt,
+    updatedAt: createdAt,
+  },
+  {
+    kind: "membership",
+    schemaVersion: 1,
+    membershipId: "preview-project-editor" as MembershipId,
+    subjectId: "preview-sam" as MembershipRecord["subjectId"],
+    scope: { ...fieldNotesScope, kind: "project", projectId: "project-bravo" },
+    grants: [
+      {
+        scope: { ...fieldNotesScope, kind: "project", projectId: "project-bravo" },
+        actions: ["notes:read", "notes:write"],
+      },
+    ],
+    accessRole: { id: "preview-sentry8-editor", name: "editor" },
+    status: "active",
+    createdAt,
+    updatedAt: createdAt,
+  },
+  {
+    kind: "membership",
+    schemaVersion: 1,
+    membershipId: "preview-project-viewer" as MembershipId,
+    subjectId: "preview-sam" as MembershipRecord["subjectId"],
+    scope: { ...fieldNotesScope, kind: "project", projectId: "project-charlie" },
+    grants: [
+      {
+        scope: { ...fieldNotesScope, kind: "project", projectId: "project-charlie" },
+        actions: ["notes:read"],
+      },
+    ],
+    accessRole: { id: "preview-sentry8-viewer", name: "viewer" },
+    status: "active",
+    createdAt,
+    updatedAt: createdAt,
+  },
+];
+
 export const apiKeys: ApiKeyRecord[] = [
   {
     kind: "api-key",

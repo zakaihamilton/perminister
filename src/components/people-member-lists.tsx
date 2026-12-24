@@ -155,6 +155,26 @@ function OrganizationMemberRow({
   );
 }
 
+function projectRoleLabel(grant: {
+  accessRole?: { name: string; role?: string };
+}): string {
+  const role = grant.accessRole?.role?.trim() || grant.accessRole?.name?.trim();
+  if (!role) return "Custom permissions";
+
+  switch (role.toLowerCase()) {
+    case "admin":
+    case "administrator":
+      return "Administrator";
+    case "editor":
+    case "manager":
+      return "Manager";
+    case "viewer":
+      return "Viewer";
+    default:
+      return grant.accessRole?.name?.trim() || role;
+  }
+}
+
 function ProductMemberRow({
   isOwner,
   accessRoles,
@@ -183,6 +203,20 @@ function ProductMemberRow({
     : undefined;
   const productAccessLabel = productRoleName ?? productGrant?.accessRole?.name ??
     (productGrant ? "Custom permissions" : "Unassigned");
+  const projectAccessLabels = (membership.permissionGrants ?? [])
+    .flatMap((grant) => {
+      if (
+        grant.status !== "active" ||
+        grant.scope.kind !== "project" ||
+        grant.scope.organizationId !== organizationId ||
+        grant.scope.productId !== productId
+      ) {
+        return [];
+      }
+
+      return [{ projectId: grant.scope.projectId, role: projectRoleLabel(grant) }];
+    })
+    .sort((left, right) => memberNameCollator.compare(left.projectId, right.projectId));
   const memberPath = `/dashboard/${encodeURIComponent(organizationId)}/products/${encodeURIComponent(productId)}/people/${encodeURIComponent(membership.subjectId)}`;
 
   return (
@@ -198,6 +232,13 @@ function ProductMemberRow({
           {name && email ? `${email} · ` : ""}
           {emailVerified ? "Verified email" : "Email not verified"} · Product access: {productAccessLabel}
         </small>
+        {projectAccessLabels.length > 0 ? (
+          <small>
+            Project roles: {projectAccessLabels
+              .map(({ projectId, role }) => `${projectId}: ${role}`)
+              .join(" · ")}
+          </small>
+        ) : null}
       </div>
       {isOwner ? (
         <div className="people-row-actions">
