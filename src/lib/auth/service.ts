@@ -108,6 +108,7 @@ export {
   changePasswordForSubject,
   completeEmailAction,
   completeRequiredPasswordChange,
+  ExternalIdentitySignupPausedError,
   FederatedAccountLinkRequiredError,
   findAccountByEmail,
   GoogleAccountLinkRequiredError,

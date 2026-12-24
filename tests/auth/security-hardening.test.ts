@@ -66,6 +66,26 @@ describe("security hardening regressions", () => {
     vi.unstubAllEnvs();
   });
 
+  it("prevents new Google identities while allowing existing accounts to sign in", async () => {
+    const identity = {
+      providerSubject: "google-sub-paused",
+      email: "paused@example.com",
+      emailVerified: true,
+      allowCreate: false,
+    };
+    await expect(service.signInWithGoogle(identity)).rejects.toBeInstanceOf(
+      service.ExternalIdentitySignupPausedError,
+    );
+    await expect(service.findAccountByEmail(identity.email)).resolves.toBeNull();
+
+    const existing = await service.registerAccount(identity.email, "existing-password-long-123");
+    const linked = await service.signInWithGoogle(identity);
+    expect(linked.subjectId).toBe(existing.subjectId);
+    await expect(service.signInWithGoogle(identity)).resolves.toMatchObject({
+      subjectId: existing.subjectId,
+    });
+  });
+
   it("clears unverified passwords and revokes prior sessions when external OIDC links an unverified account", async () => {
     const preRegistered = await service.registerAccount(
       "victim@example.com",

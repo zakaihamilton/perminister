@@ -155,6 +155,26 @@ function OrganizationMemberRow({
   );
 }
 
+function projectRoleLabel(grant: {
+  accessRole?: { name: string; role?: string };
+}): string {
+  const role = grant.accessRole?.role?.trim() || grant.accessRole?.name?.trim();
+  if (!role) return "Custom permissions";
+
+  switch (role.toLowerCase()) {
+    case "admin":
+    case "administrator":
+      return "Administrator";
+    case "editor":
+    case "manager":
+      return "Manager";
+    case "viewer":
+      return "Viewer";
+    default:
+      return grant.accessRole?.name?.trim() || role;
+  }
+}
+
 function ProductMemberRow({
   isOwner,
   accessRoles,
@@ -181,8 +201,23 @@ function ProductMemberRow({
   const productRoleName = productGrant?.accessRole?.id
     ? accessRoles.find((role) => role.id === productGrant.accessRole?.id)?.name
     : undefined;
-  const productAccessLabel = productRoleName ?? productGrant?.accessRole?.name ??
-    (productGrant ? "Custom permissions" : "Unassigned");
+  const productPermissionLabel =
+    productRoleName ?? productGrant?.accessRole?.name ?? "Custom permissions";
+  const projectRoles = [...new Set((membership.permissionGrants ?? [])
+    .flatMap((grant) => {
+      if (
+        grant.status !== "active" ||
+        grant.scope.kind !== "project" ||
+        grant.scope.organizationId !== organizationId ||
+        grant.scope.productId !== productId
+      ) {
+        return [];
+      }
+
+      return [projectRoleLabel(grant)];
+    })
+  )];
+  const membershipRole = membership.role[0].toUpperCase() + membership.role.slice(1);
   const memberPath = `/dashboard/${encodeURIComponent(organizationId)}/products/${encodeURIComponent(productId)}/people/${encodeURIComponent(membership.subjectId)}`;
 
   return (
@@ -195,8 +230,15 @@ function ProductMemberRow({
           <Link href={memberPath}>{memberLabel}</Link>
         </strong>
         <small>
+          Product access: {membershipRole}
+          {productGrant ? ` · Product role: ${productPermissionLabel}` : ""}
+          {projectRoles.length > 0
+            ? ` · ${projectRoles.length === 1 ? "Project role" : "Project roles"}: ${projectRoles.join(", ")}`
+            : ""}
+        </small>
+        <small>
           {name && email ? `${email} · ` : ""}
-          {emailVerified ? "Verified email" : "Email not verified"} · Product access: {productAccessLabel}
+          {emailVerified ? "Verified email" : "Email not verified"}
         </small>
       </div>
       {isOwner ? (
