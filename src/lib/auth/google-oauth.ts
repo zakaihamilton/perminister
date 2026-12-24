@@ -5,6 +5,11 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { GOOGLE_LOGIN_CALLBACK_PATH } from "./consumer-sso";
 import {
+  googleConsumerErrorRedirect,
+  googleConsumerSignupAllowed,
+  resolveGoogleConsumerReturn,
+} from "./google-consumer-return";
+import {
   completeExternalOidcSignIn,
   createExternalOidcAuthorizationUrl,
   extractVerifiedOidcIdentity,
@@ -14,6 +19,7 @@ import {
 } from "./external-oidc-helpers";
 import { NO_STORE_HEADERS, publicRedirectResponse } from "./http";
 import {
+  ExternalIdentitySignupPausedError,
   GoogleAccountLinkRequiredError,
   signInWithGoogle,
 } from "./service";
@@ -178,23 +184,33 @@ export async function handleGoogleLoginCallback(request: Request): Promise<Respo
     return publicRedirectResponse(request, "/login?error=google_request");
   }
 
+  let consumer: Awaited<ReturnType<typeof resolveGoogleConsumerReturn>>;
+  try {
+    consumer = await resolveGoogleConsumerReturn(loginState.next);
+  } catch {
+    return publicRedirectResponse(request, "/login?error=google_unavailable");
+  }
+  if (loginState.next && !consumer) {
+    return publicRedirectResponse(request, "/login?error=google_request");
+  }
+
   const providerError = readSingleQueryParam(params, "error");
   if (providerError) {
-    return publicRedirectResponse(
+    return googleConsumerErrorRedirect(
       request,
-      providerError === "access_denied"
-        ? "/login?error=google_cancelled"
-        : "/login?error=google_unavailable",
+      consumer,
+      providerError === "access_denied" ? "google_cancelled" : "google_unavailable",
     );
   }
 
   const code = readSingleQueryParam(params, "code");
   if (!code || code.length > 2_048 || params.getAll("code").length !== 1) {
-    return publicRedirectResponse(request, "/login?error=google_request");
+    return googleConsumerErrorRedirect(request, consumer, "google_request");
   }
 
   try {
     const identity = await exchangeGoogleCode(code, loginState);
+    const allowCreate = consumer ? await googleConsumerSignupAllowed(consumer) : true;
     return await completeExternalOidcSignIn({
       request,
       loginState,
@@ -205,15 +221,19 @@ export async function handleGoogleLoginCallback(request: Request): Promise<Respo
           emailVerified: identity.email_verified,
           firstName: identity.given_name,
           lastName: identity.family_name,
+          allowCreate,
         }),
     });
   } catch (error) {
+    if (error instanceof ExternalIdentitySignupPausedError) {
+      return googleConsumerErrorRedirect(request, consumer, "google_signup_paused");
+    }
     if (error instanceof GoogleAccountLinkRequiredError) {
-      return publicRedirectResponse(request, "/login?error=google_link_required");
+      return googleConsumerErrorRedirect(request, consumer, "google_link_required");
     }
     if (error instanceof Error && error.message === "This Perminister account cannot sign in.") {
-      return publicRedirectResponse(request, "/login?error=google_account");
+      return googleConsumerErrorRedirect(request, consumer, "google_account");
     }
-    return publicRedirectResponse(request, "/login?error=google_unavailable");
+    return googleConsumerErrorRedirect(request, consumer, "google_unavailable");
   }
 }

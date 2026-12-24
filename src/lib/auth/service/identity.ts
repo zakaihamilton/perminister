@@ -44,6 +44,13 @@ export class GoogleAccountLinkRequiredError extends Error {
   }
 }
 
+export class ExternalIdentitySignupPausedError extends Error {
+  constructor() {
+    super("New account registration is currently unavailable.");
+    this.name = "ExternalIdentitySignupPausedError";
+  }
+}
+
 export class FederatedAccountLinkRequiredError extends Error {
   constructor() {
     super("Sign in with the existing Perminister account before linking this identity provider.");
@@ -122,6 +129,7 @@ export async function signInWithGoogle(input: {
   emailVerified: boolean;
   firstName?: string;
   lastName?: string;
+  allowCreate?: boolean;
 }): Promise<SubjectRecord> {
   try {
     return await signInWithExternalIdentity({ ...input, provider: "google" });
@@ -140,6 +148,7 @@ export async function signInWithExternalIdentity(input: {
   emailVerified: boolean;
   firstName?: string;
   lastName?: string;
+  allowCreate?: boolean;
 }): Promise<SubjectRecord> {
   if (
     !/^[a-z][a-z0-9-]{0,31}$/.test(input.provider) ||
@@ -205,6 +214,8 @@ export async function signInWithExternalIdentity(input: {
       });
       return linked;
     }
+
+    if (input.allowCreate === false) throw new ExternalIdentitySignupPausedError();
 
     const now = new Date().toISOString();
     const subject: SubjectRecord = {
