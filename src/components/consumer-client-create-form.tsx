@@ -4,7 +4,7 @@ import {
   ConsumerClientMultilineField,
   ConsumerClientOriginField,
 } from "@/components/consumer-client-form-fields";
-import { CustomDropdown } from "@/components/custom-dropdown";
+import { ConsumerRegistrationFields } from "@/components/consumer-registration-fields";
 
 interface ConsumerClientCreateFormProps {
   onSubmit: FormEventHandler<HTMLFormElement>;
@@ -85,20 +85,7 @@ export function ConsumerClientCreateForm({
               defaultValue="720"
             />
           </label>
-          <label htmlFor={`${formId}-registration`}>
-            Registration policy
-            <CustomDropdown
-              aria-label="Registration policy"
-              id={`${formId}-registration`}
-              name="selfRegistrationEnabled"
-              required
-              defaultValue="false"
-              options={[
-                { value: "false", label: "Invite only" },
-                { value: "true", label: "Public registration" },
-              ]}
-            />
-          </label>
+          <ConsumerRegistrationFields id={formId} />
         </div>
         <p className="form-hint">
           Session lifetime defaults to 30 days (5 minutes to 30 days). You can shorten it for your

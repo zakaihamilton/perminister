@@ -545,3 +545,33 @@ PostParticle's older version submits passwords to Perminister directly. Set
 PERMINISTER_ENABLE_LEGACY_CONSUMER_PASSWORD_LOGIN=true only while that version remains deployed,
 then set it to false after PostParticle has switched to OIDC. The new product login pages send users
 to Perminister and never collect or forward Perminister passwords.
+
+### Optional personal project provisioning
+
+An app client can enable public registration and separately opt into **Personal project provisioning**
+in its client settings. Existing clients default to provisioning disabled. With both settings enabled,
+`POST /api/auth/consumer/self-service-project` accepts the client credentials and a verified consumer
+session using the same headers as other consumer endpoints. It returns `organizationId`, `productId`,
+and `resourceId`. The resource ID is deterministic for the product and subject. The endpoint grants
+administration of that personal project only. Repeated requests return the same project and do not
+restore disabled or downgraded grants.
+
+Deployments can optionally gate new registrations and project provisioning through
+`PERMINISTER_SELF_SERVICE_POLICIES`. This environment variable contains a JSON object keyed by
+lowercase consumer client UUID. Each entry requires an HTTPS `statusUrl` and may include an HTTPS
+`waitlistUrl`. HTTP is allowed for localhost and 127.0.0.1 during development.
+
+```json
+{
+  "11111111-1111-4111-8111-111111111111": {
+    "statusUrl": "https://app.example.com/api/self-service/status",
+    "waitlistUrl": "https://app.example.com/waitlist"
+  }
+}
+```
+
+The status endpoint must return `{"signupsOpen": true}` to permit new signups. Errors, invalid
+responses and timeouts pause new signups and provisioning. Existing personal project administrators
+can still retrieve their project while paused. The optional waitlist link is shown on the registration
+page while paused. Clients without a policy have no external signup gate. Only deployment operators
+should configure these URLs. Requests are made server-side without redirects.

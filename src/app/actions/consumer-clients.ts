@@ -49,6 +49,7 @@ function consumerClientSettings(formData: FormData) {
     oauthScopes: formLines(formData, "oauthScopes").flatMap((line) => line.split(/\s+/)),
     sessionLifetimeSeconds: Math.round(sessionLifetimeHours * 60 * 60),
     selfRegistrationEnabled: registrationSetting === "true",
+    selfServiceProjectEnabled: firstValue(formData, "selfServiceProjectEnabled") === "true",
   };
 }
 

@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   consumerAuthRequestContext: vi.fn(),
-  sentry8SelfServiceSignupsOpen: vi.fn(),
+  consumerSignupStatus: vi.fn(),
   redirect: vi.fn((destination: string): never => {
     throw new Error(`REDIRECT:${destination}`);
   }),
   registerAccount: vi.fn(),
+  hasActiveInvitationForEmail: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -16,8 +17,8 @@ vi.mock("next/server", () => ({ after: vi.fn() }));
 vi.mock("@/lib/auth/consumer-auth-request-context", () => ({
   consumerAuthRequestContext: mocks.consumerAuthRequestContext,
 }));
-vi.mock("@/lib/auth/sentry8-self-service", () => ({
-  sentry8SelfServiceSignupsOpen: mocks.sentry8SelfServiceSignupsOpen,
+vi.mock("@/lib/auth/self-service", () => ({
+  consumerSignupStatus: mocks.consumerSignupStatus,
 }));
 vi.mock("@/lib/auth/coordination", () => ({
   consumePasswordRecoveryRateLimit: vi.fn(),
@@ -36,7 +37,7 @@ vi.mock("@/lib/auth/service", () => ({
   consumeRegistrationRequestRateLimit: vi.fn(),
   createSession: vi.fn(),
   getCurrentSession: vi.fn(),
-  hasActiveInvitationForEmail: vi.fn(),
+  hasActiveInvitationForEmail: mocks.hasActiveInvitationForEmail,
   issueEmailAction: vi.fn(),
   issueRecoveryAction: vi.fn(),
   registerAccount: mocks.registerAccount,
@@ -50,7 +51,7 @@ vi.mock("@/app/actions/shared", () => ({
 
 import { registerAction } from "@/app/actions/auth";
 
-const next = "/oauth/authorize?client_id=sentry8-client&state=opaque-state";
+const next = "/oauth/authorize?client_id=example-product-client&state=opaque-state";
 
 function formData() {
   const data = new FormData();
@@ -68,18 +69,19 @@ function redirectedUrl(): URL {
   return new URL(destination as string, "https://perminister.test");
 }
 
-describe("Sentry8 registration gate", () => {
+describe("Consumer registration gate", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.consumerAuthRequestContext.mockResolvedValue({
       next,
-      client: { productId: "sentry8", selfRegistrationEnabled: true },
-      authorization: { clientId: "sentry8-client" },
+      client: { consumerClientId: "client-1", productId: "example-product", selfRegistrationEnabled: true },
+      authorization: { clientId: "example-product-client" },
     });
-    mocks.sentry8SelfServiceSignupsOpen.mockResolvedValue(false);
+    mocks.consumerSignupStatus.mockResolvedValue({ open: false, waitlistUrl: null });
+    mocks.hasActiveInvitationForEmail.mockResolvedValue(false);
   });
 
-  it("preserves Sentry8 context when signups are paused", async () => {
+  it("preserves consumer context when signups are paused", async () => {
     await expect(registerAction(formData())).rejects.toThrow("REDIRECT:");
 
     const destination = redirectedUrl();
@@ -90,11 +92,11 @@ describe("Sentry8 registration gate", () => {
     expect(mocks.registerAccount).not.toHaveBeenCalled();
   });
 
-  it("preserves Sentry8 context when self-registration is disabled", async () => {
+  it("preserves consumer context when self-registration is disabled", async () => {
     mocks.consumerAuthRequestContext.mockResolvedValue({
       next,
-      client: { productId: "sentry8", selfRegistrationEnabled: false },
-      authorization: { clientId: "sentry8-client" },
+      client: { consumerClientId: "client-1", productId: "example-product", selfRegistrationEnabled: false },
+      authorization: { clientId: "example-product-client" },
     });
 
     await expect(registerAction(formData())).rejects.toThrow("REDIRECT:");
@@ -105,4 +107,18 @@ describe("Sentry8 registration gate", () => {
     expect(destination.searchParams.get("invitationToken")).toBe("opaque-invitation-token");
     expect(mocks.registerAccount).not.toHaveBeenCalled();
   });
+  it("allows an invited user to continue when public registration is disabled", async () => {
+    mocks.consumerAuthRequestContext.mockResolvedValue({
+      next,
+      client: { consumerClientId: "client-1", productId: "example-product", selfRegistrationEnabled: false },
+      authorization: { clientId: "example-product-client" },
+    });
+    mocks.hasActiveInvitationForEmail.mockResolvedValue(true);
+    const data = formData();
+    data.set("confirmPassword", "different");
+    await expect(registerAction(data)).rejects.toThrow("REDIRECT:");
+    expect(redirectedUrl().searchParams.get("error")).toBe("password-mismatch");
+    expect(mocks.consumerSignupStatus).not.toHaveBeenCalled();
+  });
+
 });

@@ -1,8 +1,7 @@
-import { createHash } from "node:crypto";
 import { consumerRequestContext } from "@/lib/auth/consumer-route";
 import { NO_STORE_HEADERS } from "@/lib/auth/http";
 import { withApiRoutePerformance } from "@/lib/auth/performance";
-import { sentry8SelfServiceSignupsOpen } from "@/lib/auth/sentry8-self-service";
+import { consumerSignupStatus, personalProjectId } from "@/lib/auth/self-service";
 import {
   bootstrapPersonalProjectAdmin,
   getConsumerClientRecord,
@@ -22,15 +21,9 @@ export const POST = withApiRoutePerformance(
         { status: 401, headers: NO_STORE_HEADERS },
       );
     }
-    if (context.client.productId.trim().toLowerCase() !== "sentry8") {
+    if (!context.client.selfRegistrationEnabled || !context.client.selfServiceProjectEnabled) {
       return Response.json(
         { error: "self_service_unavailable" },
-        { status: 403, headers: NO_STORE_HEADERS },
-      );
-    }
-    if (!context.client.selfRegistrationEnabled) {
-      return Response.json(
-        { error: "self_registration_disabled" },
         { status: 403, headers: NO_STORE_HEADERS },
       );
     }
@@ -44,18 +37,16 @@ export const POST = withApiRoutePerformance(
     try {
       const clientRecord = await getConsumerClientRecord(context.client.clientId);
       const organizationId = clientRecord?.organizationId;
-      if (!organizationId || clientRecord?.productId !== context.client.productId) {
+      if (!organizationId || clientRecord?.status !== "active" ||
+        !clientRecord.selfRegistrationEnabled || !clientRecord.selfServiceProjectEnabled ||
+        clientRecord.productId !== context.client.productId) {
         return Response.json(
           { error: "self_service_unavailable" },
           { status: 503, headers: NO_STORE_HEADERS },
         );
       }
-      const suffix = createHash("sha256")
-        .update(context.current.subject.subjectId)
-        .digest("hex")
-        .slice(0, 24);
-      const resourceId = `sentry8-personal-${suffix}`;
-      const signupOpen = await sentry8SelfServiceSignupsOpen();
+      const resourceId = personalProjectId(context.client.productId, context.current.subject.subjectId);
+      const { open: signupOpen } = await consumerSignupStatus(context.client.clientId);
       if (!signupOpen) {
         const alreadyProvisioned = await hasPersonalProjectAdminGrant(
           context.current.subject.subjectId,

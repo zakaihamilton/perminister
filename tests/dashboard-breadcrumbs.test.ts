@@ -6,22 +6,22 @@ import { buildDashboardBreadcrumbs } from "../src/lib/dashboard-breadcrumbs";
 
 const context = {
   organizationId: "org-123",
-  organizationName: "Sentry8",
+  organizationName: "Example product",
   products: [{ productId: "workspaceapp", name: "WorkspaceApp" }],
 };
 
 describe("dashboard breadcrumbs", () => {
   it.each([
     ["/dashboard", [{ label: "Set up your organization" }]],
-    ["/dashboard/org-123", [{ label: "Sentry8" }]],
+    ["/dashboard/org-123", [{ label: "Example product" }]],
     [
       "/dashboard/org-123/products",
-      [{ label: "Sentry8", href: "/dashboard/org-123" }, { label: "Products" }],
+      [{ label: "Example product", href: "/dashboard/org-123" }, { label: "Products" }],
     ],
     [
       "/dashboard/org-123/products/new",
       [
-        { label: "Sentry8", href: "/dashboard/org-123" },
+        { label: "Example product", href: "/dashboard/org-123" },
         { label: "Products", href: "/dashboard/org-123/products" },
         { label: "Create a product" },
       ],
@@ -29,7 +29,7 @@ describe("dashboard breadcrumbs", () => {
     [
       "/dashboard/org-123/products/workspaceapp",
       [
-        { label: "Sentry8", href: "/dashboard/org-123" },
+        { label: "Example product", href: "/dashboard/org-123" },
         { label: "Products", href: "/dashboard/org-123/products" },
         { label: "WorkspaceApp" },
       ],
@@ -37,7 +37,7 @@ describe("dashboard breadcrumbs", () => {
     [
       "/dashboard/org-123/products/workspaceapp/roles",
       [
-        { label: "Sentry8", href: "/dashboard/org-123" },
+        { label: "Example product", href: "/dashboard/org-123" },
         { label: "Products", href: "/dashboard/org-123/products" },
         { label: "WorkspaceApp", href: "/dashboard/org-123/products/workspaceapp" },
         { label: "Permission sets" },
@@ -45,16 +45,16 @@ describe("dashboard breadcrumbs", () => {
     ],
     [
       "/dashboard/org-123/settings",
-      [{ label: "Sentry8", href: "/dashboard/org-123" }, { label: "Settings" }],
+      [{ label: "Example product", href: "/dashboard/org-123" }, { label: "Settings" }],
     ],
     [
       "/dashboard/new-organization",
-      [{ label: "Sentry8", href: "/dashboard/org-123" }, { label: "Your organization requests" }],
+      [{ label: "Example product", href: "/dashboard/org-123" }, { label: "Your organization requests" }],
     ],
     [
       "/dashboard/new-organization/new",
       [
-        { label: "Sentry8", href: "/dashboard/org-123" },
+        { label: "Example product", href: "/dashboard/org-123" },
         { label: "Your organization requests", href: "/dashboard/new-organization" },
         { label: "Request an organization" },
       ],
@@ -113,16 +113,16 @@ describe("dashboard breadcrumbs", () => {
     ],
     [
       "/dashboard/org-123/profile",
-      [{ label: "Sentry8", href: "/dashboard/org-123" }, { label: "Account" }],
+      [{ label: "Example product", href: "/dashboard/org-123" }, { label: "Account" }],
     ],
     [
       "/dashboard/org-123/sessions",
-      [{ label: "Sentry8", href: "/dashboard/org-123" }, { label: "Signed-in devices" }],
+      [{ label: "Example product", href: "/dashboard/org-123" }, { label: "Signed-in devices" }],
     ],
     [
       "/dashboard/org-123/products/workspaceapp/clients",
       [
-        { label: "Sentry8", href: "/dashboard/org-123" },
+        { label: "Example product", href: "/dashboard/org-123" },
         { label: "Products", href: "/dashboard/org-123/products" },
         { label: "WorkspaceApp", href: "/dashboard/org-123/products/workspaceapp" },
         { label: "App clients" },

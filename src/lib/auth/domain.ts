@@ -362,6 +362,8 @@ export interface ConsumerClientRecord {
   oauthScopes?: readonly string[];
   sessionLifetimeMs: number;
   selfRegistrationEnabled: boolean;
+  /** Explicit opt-in to deterministic personal project provisioning. */
+  selfServiceProjectEnabled?: boolean;
   /** Hash of a high-entropy app credential. The plaintext secret is returned only once. */
   verifier: { algorithm: "sha256"; digestHex: string };
   status: "active" | "revoked";

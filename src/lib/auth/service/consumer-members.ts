@@ -15,6 +15,7 @@ import {
   type SubjectRecord,
 } from "../domain";
 import { emailIdentityKey } from "../email-identity";
+import { personalProjectId } from "../self-service";
 import { authMutationQueue } from "../mutation-queue";
 import { createAdminProvisionedSubject } from "./core";
 import { createRoleMembershipRecord } from "./membership-record";
@@ -628,7 +629,7 @@ export const revokeWorkspaceGrants = consumerResourceAdminOperation("revoke", "w
 export const bootstrapProjectAdmin = consumerResourceAdminOperation("bootstrap", "project");
 export const revokeProjectGrants = consumerResourceAdminOperation("revoke", "project");
 
-/** Grant a verified Sentry8 customer only their deterministic personal project. */
+/** Grant a verified consumer only their deterministic personal project. */
 export async function bootstrapPersonalProjectAdmin(
   actorId: SubjectId,
   productIdInput: string,
@@ -636,13 +637,12 @@ export async function bootstrapPersonalProjectAdmin(
   resourceIdInput: string,
 ): Promise<void> {
   const productId = validateProductId(productIdInput);
-  if (productId !== "sentry8") {
-    throw new Error("Personal project access is unavailable.");
-  }
   const organizationId = organizationIdInput.trim().toLowerCase() as OrganizationId;
   const resourceId = resourceIdInput.trim().toLowerCase();
   assertOpaqueId(organizationId);
-  assertOpaqueId(resourceId);
+  if (resourceId !== personalProjectId(productId, actorId)) {
+    throw new Error("Personal project access is unavailable.");
+  }
   const scope = validateScope({
     kind: "project",
     organizationId,
@@ -676,6 +676,12 @@ export async function bootstrapPersonalProjectAdmin(
       const actions = consumerRoleActions(productId, "admin", "project");
       if (!actions) throw new Error("Personal project administration is unavailable.");
       const currentGrant = consumerMemberGrant(membership, scope);
+      if (currentGrant) {
+        if (currentGrant.status !== "active" || currentGrant.accessRole?.name !== "admin") {
+          throw new Error("Personal project access has been changed.");
+        }
+        return;
+      }
       const grant = roleGrant(
         productId,
         actorId,
@@ -699,7 +705,7 @@ export async function hasPersonalProjectAdminGrant(
   resourceIdInput: string,
 ): Promise<boolean> {
   const productId = validateProductId(productIdInput);
-  if (productId !== "sentry8") return false;
+  if (resourceIdInput.trim().toLowerCase() !== personalProjectId(productId, actorId)) return false;
   const organizationId = organizationIdInput.trim().toLowerCase();
   const resourceId = resourceIdInput.trim().toLowerCase();
   const scope = validateScope({

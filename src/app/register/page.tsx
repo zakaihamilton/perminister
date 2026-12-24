@@ -6,7 +6,7 @@ import { AuthPageFrame } from "@/components/auth-page-frame";
 import { PasswordField } from "@/components/password-field";
 import { type AuthPageProps, authPageContext } from "@/lib/auth/auth-page-context";
 import { postLoginDestination } from "@/lib/auth/login-redirect";
-import { sentry8SelfServiceSignupsOpen } from "@/lib/auth/sentry8-self-service";
+import { consumerSignupStatus } from "@/lib/auth/self-service";
 import { getCurrentSession } from "@/lib/auth/service";
 
 const errorText: Record<string, string> = {
@@ -20,7 +20,7 @@ const errorText: Record<string, string> = {
   "registration-unavailable":
     "Account creation is unavailable right now. Check the storage configuration and try again.",
   "self-service-signups-paused":
-    "Personal Sentry8 signups are paused while capacity is full.",
+    "New signups are paused right now.",
 };
 
 export default async function RegisterPage({ searchParams }: AuthPageProps) {
@@ -30,25 +30,11 @@ export default async function RegisterPage({ searchParams }: AuthPageProps) {
       client?.productId.trim().toLowerCase() === "systemconcepts" &&
       client.selfRegistrationEnabled,
   );
-  const sentry8SignupsPaused = Boolean(
-    authorization &&
-      client?.productId.trim().toLowerCase() === "sentry8" &&
-      client.selfRegistrationEnabled &&
-      !(await sentry8SelfServiceSignupsOpen()),
-  );
-  const sentry8RegistrationDisabled = Boolean(
-    authorization &&
-      client?.productId.trim().toLowerCase() === "sentry8" &&
-      !client.selfRegistrationEnabled,
-  );
-  const sentry8WaitlistHref = (() => {
-    if (!sentry8SignupsPaused || !client?.appOrigin) return null;
-    try {
-      return new URL("/self-service-waitlist", client.appOrigin).toString();
-    } catch {
-      return null;
-    }
-  })();
+  const registrationDisabled = Boolean(authorization && client && !client.selfRegistrationEnabled && !params.invitationToken);
+  const signupStatus = authorization && client?.selfRegistrationEnabled
+    ? await consumerSignupStatus(client.consumerClientId)
+    : { open: true, waitlistUrl: null };
+  const signupsPaused = !signupStatus.open;
   const current = await getCurrentSession();
   if (current) redirect(postLoginDestination(next, params.invitationToken ?? ""));
   const invitationToken = params.invitationToken ?? "";
@@ -79,17 +65,17 @@ export default async function RegisterPage({ searchParams }: AuthPageProps) {
               : undefined
           }
         />
-        {sentry8RegistrationDisabled ? (
-          <p>Sentry8 account creation is unavailable right now.</p>
-        ) : sentry8SignupsPaused ? (
+        {registrationDisabled ? (
+          <p>Account creation is unavailable right now.</p>
+        ) : signupsPaused ? (
           <p>
-            {sentry8WaitlistHref ? (
+            {signupStatus.waitlistUrl ? (
               <>
-                <Link href={sentry8WaitlistHref}>Join the Sentry8 waitlist</Link>. No Perminister
-                or Sentry8 account will be created while signups are paused.
+                <Link href={signupStatus.waitlistUrl}>Join the waitlist</Link>. No account will be
+                created while signups are paused.
               </>
             ) : (
-              "Visit the Sentry8 sign-in page to join the waitlist. No Perminister or Sentry8 account will be created while signups are paused."
+              "No account will be created while signups are paused."
             )}
           </p>
         ) : (

@@ -32,6 +32,7 @@ export const client: ConsumerClientSummary = {
   oauthScopes: ["knowledge.read", "knowledge.write"],
   sessionLifetimeMs: 86400000,
   selfRegistrationEnabled: true,
+  selfServiceProjectEnabled: true,
   status: "active",
   createdAt,
   updatedAt: createdAt,

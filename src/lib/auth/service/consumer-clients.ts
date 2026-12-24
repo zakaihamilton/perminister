@@ -49,6 +49,7 @@ export interface ConsumerClientSummary {
   oauthScopes: readonly string[];
   sessionLifetimeMs: number;
   selfRegistrationEnabled: boolean;
+  selfServiceProjectEnabled: boolean;
   status: ConsumerClientRecord["status"];
   createdAt: string;
   updatedAt: string;
@@ -68,6 +69,7 @@ export interface CreateConsumerClientOptions {
   oauthScopes?: readonly string[];
   sessionLifetimeSeconds: number;
   selfRegistrationEnabled: boolean;
+  selfServiceProjectEnabled?: boolean;
 }
 
 export interface ConsumerOAuthAuthorizationClient {
@@ -90,6 +92,7 @@ function consumerClientSummary(record: ConsumerClientRecord): ConsumerClientSumm
     oauthScopes: record.oauthScopes ?? [],
     sessionLifetimeMs: effectiveConsumerSessionLifetimeMs(record.sessionLifetimeMs),
     selfRegistrationEnabled: record.selfRegistrationEnabled,
+    selfServiceProjectEnabled: record.selfServiceProjectEnabled === true,
     status: record.status,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
@@ -215,6 +218,12 @@ function validateConsumerClientOptions(_productId: string, options: CreateConsum
   }
   if (typeof options.selfRegistrationEnabled !== "boolean") {
     throw new Error("Choose whether self-registration is enabled.");
+  }
+  if (options.selfServiceProjectEnabled !== undefined && typeof options.selfServiceProjectEnabled !== "boolean") {
+    throw new Error("Choose whether personal project provisioning is enabled.");
+  }
+  if (options.selfServiceProjectEnabled && !options.selfRegistrationEnabled) {
+    throw new Error("Personal project provisioning requires public registration.");
   }
   const redirectUris = normalizeOAuthRedirectUriList(options.redirectUris ?? [], "redirect URIs");
   const resourceUris = normalizeOAuthUriList(options.resourceUris ?? [], "resource URIs");
@@ -554,6 +563,7 @@ export async function createConsumerClient(
         oauthScopes: validated.oauthScopes,
         sessionLifetimeMs: options.sessionLifetimeSeconds * 1000,
         selfRegistrationEnabled: options.selfRegistrationEnabled,
+        selfServiceProjectEnabled: options.selfServiceProjectEnabled === true,
         verifier: { algorithm: "sha256", digestHex: hashHex(secret) },
         status: "active",
         createdBySubjectId: actor.subjectId,
@@ -601,6 +611,8 @@ export async function updateConsumerClient(
         oauthScopes: validated.oauthScopes,
         sessionLifetimeMs: options.sessionLifetimeSeconds * 1000,
         selfRegistrationEnabled: options.selfRegistrationEnabled,
+        selfServiceProjectEnabled: options.selfServiceProjectEnabled ??
+          (options.selfRegistrationEnabled && found.record.selfServiceProjectEnabled === true),
         updatedAt: new Date().toISOString(),
       };
       await persistRecord(next, "consumer-client.updated", {
