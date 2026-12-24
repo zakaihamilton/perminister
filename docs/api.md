@@ -574,4 +574,5 @@ The status endpoint must return `{"signupsOpen": true}` to permit new signups. E
 responses and timeouts pause new signups and provisioning. Existing personal project administrators
 can still retrieve their project while paused. The optional waitlist link is shown on the registration
 page while paused. Clients without a policy have no external signup gate. Only deployment operators
-should configure these URLs. Requests are made server-side without redirects.
+should configure these URLs. Requests are made server-side without redirects. Status checks are shared and cached for up to
+five seconds per process.

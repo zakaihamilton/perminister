@@ -111,6 +111,7 @@ describe("Perminister OpenAPI specification", () => {
         "#/components/schemas/ErrorMessageResponse",
       );
     }
+    expect((operation as { description?: string }).description).toContain("personal project provisioning");
   });
 
   it("defines RFC 9457 Problem Details ErrorResponse schema", () => {

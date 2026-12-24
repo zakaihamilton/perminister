@@ -25,15 +25,16 @@ describe("consumer signup policies", () => {
     await expect(consumerSignupStatus(clientId)).resolves.toEqual({
       open: false, waitlistUrl: "https://app.example.test/waitlist",
     });
-    fetchMock.mockResolvedValue(Response.json({ signupsOpen: true }));
-    await expect(consumerSignupStatus(clientId)).resolves.toEqual({ open: true, waitlistUrl: null });
     expect(fetchMock).toHaveBeenCalledWith("https://app.example.test/status", expect.objectContaining({
       cache: "no-store", redirect: "error",
     }));
+    configure({ statusUrl: "https://app.example.test/open" });
+    fetchMock.mockResolvedValue(Response.json({ signupsOpen: true }));
+    await expect(consumerSignupStatus(clientId)).resolves.toEqual({ open: true, waitlistUrl: null });
   });
 
   it("fails closed on errors and invalid configuration", async () => {
-    configure({ statusUrl: "https://app.example.test/status" });
+    configure({ statusUrl: "https://app.example.test/offline" });
     const fetchMock = vi.fn().mockRejectedValue(new Error("offline"));
     vi.stubGlobal("fetch", fetchMock);
     expect((await consumerSignupStatus(clientId)).open).toBe(false);
@@ -43,6 +44,23 @@ describe("consumer signup policies", () => {
     expect((await consumerSignupStatus(clientId)).open).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+  it("coalesces requests and refreshes the status after five seconds", async () => {
+    vi.useFakeTimers();
+    try {
+      configure({ statusUrl: "https://app.example.test/cached" });
+      const fetchMock = vi.fn().mockImplementation(async () => Response.json({ signupsOpen: true }));
+      vi.stubGlobal("fetch", fetchMock);
+      await Promise.all([consumerSignupStatus(clientId), consumerSignupStatus(clientId)]);
+      await consumerSignupStatus(clientId);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(5_001);
+      await consumerSignupStatus(clientId);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
 });
 
 it("derives stable, bounded project identifiers", () => {
