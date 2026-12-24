@@ -201,9 +201,9 @@ function ProductMemberRow({
   const productRoleName = productGrant?.accessRole?.id
     ? accessRoles.find((role) => role.id === productGrant.accessRole?.id)?.name
     : undefined;
-  const productAccessLabel = productRoleName ?? productGrant?.accessRole?.name ??
-    (productGrant ? "Custom permissions" : "Unassigned");
-  const projectAccessLabels = (membership.permissionGrants ?? [])
+  const productPermissionLabel =
+    productRoleName ?? productGrant?.accessRole?.name ?? "Custom permissions";
+  const projectRoles = [...new Set((membership.permissionGrants ?? [])
     .flatMap((grant) => {
       if (
         grant.status !== "active" ||
@@ -214,9 +214,10 @@ function ProductMemberRow({
         return [];
       }
 
-      return [{ projectId: grant.scope.projectId, role: projectRoleLabel(grant) }];
+      return [projectRoleLabel(grant)];
     })
-    .sort((left, right) => memberNameCollator.compare(left.projectId, right.projectId));
+  )];
+  const membershipRole = membership.role[0].toUpperCase() + membership.role.slice(1);
   const memberPath = `/dashboard/${encodeURIComponent(organizationId)}/products/${encodeURIComponent(productId)}/people/${encodeURIComponent(membership.subjectId)}`;
 
   return (
@@ -229,16 +230,16 @@ function ProductMemberRow({
           <Link href={memberPath}>{memberLabel}</Link>
         </strong>
         <small>
-          {name && email ? `${email} · ` : ""}
-          {emailVerified ? "Verified email" : "Email not verified"} · Product access: {productAccessLabel}
+          Product access: {membershipRole}
+          {productGrant ? ` · Product role: ${productPermissionLabel}` : ""}
+          {projectRoles.length > 0
+            ? ` · ${projectRoles.length === 1 ? "Project role" : "Project roles"}: ${projectRoles.join(", ")}`
+            : ""}
         </small>
-        {projectAccessLabels.length > 0 ? (
-          <small>
-            Project roles: {projectAccessLabels
-              .map(({ projectId, role }) => `${projectId}: ${role}`)
-              .join(" · ")}
-          </small>
-        ) : null}
+        <small>
+          {name && email ? `${email} · ` : ""}
+          {emailVerified ? "Verified email" : "Email not verified"}
+        </small>
       </div>
       {isOwner ? (
         <div className="people-row-actions">
