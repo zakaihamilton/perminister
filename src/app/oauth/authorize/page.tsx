@@ -9,6 +9,7 @@ import {
   safeConsumerAuthorizationReturnTo,
 } from "@/lib/auth/consumer-sso";
 import { withRequestPerformanceSpan } from "@/lib/auth/performance";
+import { getClientSecurityPolicy } from "@/lib/auth/security/mfa";
 import { getCurrentSession } from "@/lib/auth/service";
 
 function singleValue(value: string | string[] | undefined): string {
@@ -27,6 +28,7 @@ export default async function ConsumerAuthorizationPage({
     scope?: string | string[];
     resource?: string | string[];
     prompt?: string | string[];
+    acr_values?: string | string[];
     code_challenge?: string | string[];
     code_challenge_method?: string | string[];
     error?: string | string[];
@@ -43,6 +45,7 @@ export default async function ConsumerAuthorizationPage({
     "scope",
     "resource",
     "prompt",
+    "acr_values",
     "code_challenge",
     "code_challenge_method",
   ] as const) {
@@ -67,7 +70,7 @@ export default async function ConsumerAuthorizationPage({
   const error = singleValue(values.error);
 
   if (authorization && client && error !== "unavailable") {
-    if (!current || authorization.prompt === "login") {
+    if (!current || authorization.prompt === "login" || authorization.prompt === "select_account") {
       const returnTo = safeConsumerAuthorizationReturnTo(
         `/oauth/authorize?${consumerAuthorizationQuery(authorization)}`,
       );
@@ -79,11 +82,20 @@ export default async function ConsumerAuthorizationPage({
         <AuthorizationView
           authorization={authorization}
           error=""
+          selectedSubjectId={current.subject.subjectId}
           signedInAs={current.subject.primaryEmail ?? "your account"}
         />
       );
     }
-    await completeConsumerAuthorization(current.subject.subjectId, authorization);
+    const policy = await getClientSecurityPolicy(authorization.consumerClientId);
+    if (policy.selectAccountOnSignIn) {
+      return (
+        <AuthorizationView authorization={authorization} error="" accountSelection
+          selectedSubjectId={current.subject.subjectId}
+          signedInAs={current.subject.primaryEmail ?? "your account"} />
+      );
+    }
+    await completeConsumerAuthorization(current.subject.subjectId, authorization, current.session.sessionId, current.session.authenticatedAt);
   }
 
   if (authorization && client && error === "unavailable" && !current) {

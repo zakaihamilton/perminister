@@ -14,6 +14,7 @@ const writerSourceFiles = [
   "src/app/actions.ts",
   "src/app/layout.tsx",
   "src/app/login/submit/route.ts",
+  "src/app/login/continue/route.ts",
   "src/app/auth/google/callback/route.ts",
   "src/app/auth/oidc/callback/route.ts",
   "src/app/logout/submit/route.ts",

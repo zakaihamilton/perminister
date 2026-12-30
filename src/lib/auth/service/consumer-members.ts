@@ -20,13 +20,16 @@ import { authMutationQueue } from "../mutation-queue";
 import { createAdminProvisionedSubject } from "./core";
 import { createRoleMembershipRecord } from "./membership-record";
 import { createPasswordCredential } from "./passwords";
+import { assertProductEnrollmentAllowed } from "./product-security";
 import {
   listRecordsWithRecovery,
   loadApprovedOrganizationUnlocked,
+  loadRecord,
   loadSubjectByEmailUnlocked,
   loadSubjectByUsernameUnlocked,
   loadSubjectUnlocked,
   persistRecord,
+  requireAdministrator,
   requireOrganizationProductUnlocked,
   requireOrganizationRoleUnlocked,
   store,
@@ -381,7 +384,9 @@ async function ensureConsumerProductMembershipUnlocked(
   subject: SubjectRecord,
   organizationId: string,
   productId: string,
+  mfaVerifiedAt?: string,
 ): Promise<OrganizationMembershipRecord> {
+  await assertProductEnrollmentAllowed(organizationId, productId, subject.subjectId, mfaVerifiedAt);
   const existing = await store().readOrganizationMembership(
     organizationId,
     subject.subjectId,
@@ -528,6 +533,7 @@ type ConsumerResourceAdminOperation = (
   productId: string,
   organizationId: string,
   resourceId: string,
+  mfaVerifiedAt?: string,
 ) => Promise<void>;
 
 async function manageConsumerResourceAdmin(
@@ -537,6 +543,7 @@ async function manageConsumerResourceAdmin(
   organizationId: string,
   resourceId: string,
   resourceKind: ManagedResourceKind,
+  mfaVerifiedAt?: string,
 ): Promise<void> {
   await withConsumerResourceManagement(
     actorId,
@@ -560,12 +567,14 @@ async function manageConsumerResourceAdmin(
         if (existingMembership?.status === "disabled") {
           throw new Error("This account is disabled for the application.");
         }
+        await assertProductEnrollmentAllowed(normalizedOrganizationId, normalizedProductId, actorId, mfaVerifiedAt);
         const membership =
           existingMembership ??
           (await ensureConsumerProductMembershipUnlocked(
             actor,
             normalizedOrganizationId,
             normalizedProductId,
+            mfaVerifiedAt,
           ));
         const actions = consumerRoleActions(normalizedProductId, "admin", resourceKind);
         if (!actions) throw new Error(`${resourceKind} administration is unavailable.`);
@@ -613,7 +622,7 @@ function consumerResourceAdminOperation(
   action: ConsumerResourceAction,
   resourceKind: ManagedResourceKind,
 ): ConsumerResourceAdminOperation {
-  return (actorId, productId, organizationId, resourceId) =>
+  return (actorId, productId, organizationId, resourceId, mfaVerifiedAt) =>
     manageConsumerResourceAdmin(
       action,
       actorId,
@@ -621,6 +630,7 @@ function consumerResourceAdminOperation(
       organizationId,
       resourceId,
       resourceKind,
+      mfaVerifiedAt,
     );
 }
 
@@ -635,6 +645,7 @@ export async function bootstrapPersonalProjectAdmin(
   productIdInput: string,
   organizationIdInput: string,
   resourceIdInput: string,
+  mfaVerifiedAt?: string,
 ): Promise<void> {
   const productId = validateProductId(productIdInput);
   const organizationId = organizationIdInput.trim().toLowerCase() as OrganizationId;
@@ -670,9 +681,10 @@ export async function bootstrapPersonalProjectAdmin(
       if (existing?.status === "disabled") {
         throw new Error("This account is disabled for the application.");
       }
+      await assertProductEnrollmentAllowed(organizationId, productId, actorId, mfaVerifiedAt);
       const membership =
         existing ??
-        (await ensureConsumerProductMembershipUnlocked(actor, organizationId, productId));
+        (await ensureConsumerProductMembershipUnlocked(actor, organizationId, productId, mfaVerifiedAt));
       const actions = consumerRoleActions(productId, "admin", "project");
       if (!actions) throw new Error("Personal project administration is unavailable.");
       const currentGrant = consumerMemberGrant(membership, scope);
@@ -863,6 +875,7 @@ export async function createConsumerMember(
         await findConsumerSubjectUnlocked(input.productId, input.email, input.username)
       ).subject;
       const created = !subject;
+      await assertProductEnrollmentAllowed(scope.organizationId, scope.productId, subject?.subjectId);
       const platformAdmin = await isConsumerPlatformAdminUnlocked(
         actorId,
         authenticatedProductId,
@@ -987,6 +1000,9 @@ export async function updateConsumerMember(
       );
       const currentGrant = productMembership ? consumerMemberGrant(productMembership, scope) : null;
       if (!productMembership || !currentGrant) throw new Error("Member not found.");
+      if (input.status === "active" && productMembership.status !== "active") {
+        await assertProductEnrollmentAllowed(scope.organizationId, scope.productId, subjectId);
+      }
       const subject = profileRequested || input.password !== undefined
         ? await loadSubjectUnlocked(subjectId)
         : null;
@@ -1151,7 +1167,8 @@ export async function updateConsumerMember(
         const hasActiveGrant = (updatedMembership.permissionGrants ?? []).some(
           (grant) => grant.status === "active",
         );
-        const nextMembershipStatus = hasActiveGrant ? "active" : "disabled";
+        const nextMembershipStatus = hasActiveGrant &&
+          (updatedMembership.status === "active" || input.status === "active") ? "active" : "disabled";
         if (updatedMembership.status !== nextMembershipStatus) {
           await persistRecord(
             {
@@ -1264,6 +1281,7 @@ export async function createConsumerAccount(
       }
       let subject = byEmail ?? byUsername;
       const created = !subject;
+      await assertProductEnrollmentAllowed(input.organizationId, input.productId, subject?.subjectId);
       if (!subject) {
         subject = await createAdminProvisionedSubject(email, input.password, actorId);
       }
@@ -1342,6 +1360,8 @@ export async function updateConsumerAccount(
         input.organizationId,
         input.productId,
       );
+      // Session versions are product-wide, even when the manager belongs to one organization.
+      if (input.revokeSessions || input.status !== undefined) await requireAdministrator(actorId);
       const current = await loadSubjectUnlocked(subjectIdInput);
       const organizationMembership = await store().readOrganizationMembership(
         input.organizationId,
@@ -1405,4 +1425,42 @@ export async function updateConsumerAccount(
       );
     }),
   );
+}
+
+/** Revoke a specific product session or all product sessions without requiring a username. */
+export async function revokeConsumerSubjectSessions(
+  actorId: SubjectId, productId: string, organizationId: string, subjectId: string, sessionId?: string,
+): Promise<void> {
+  assertOpaqueId(subjectId);
+  if (sessionId !== undefined) assertOpaqueId(sessionId);
+  if (actorId === subjectId) throw new Error("Use the session endpoint to sign out.");
+  const normalized = validateProductId(productId);
+  await authMutationQueue.run(async () => {
+    await requireConsumerAccountManagerUnlocked(actorId, normalized, organizationId, normalized);
+    await requireAdministrator(actorId);
+    const [subject, membership] = await Promise.all([
+      loadSubjectUnlocked(subjectId),
+      store().readOrganizationMembership(organizationId, subjectId as SubjectId, normalized),
+    ]);
+    if (!subject || !membership) throw new Error("Account not found.");
+    if (sessionId !== undefined) {
+      const session = await loadRecord("session", sessionId);
+      if (!session || session.record.subjectId !== subjectId || session.record.productId !== normalized) {
+        throw new Error("Session not found.");
+      }
+      if (!session.record.revokedAt) {
+        await persistRecord(
+          { ...session.record, revokedAt: new Date().toISOString() }, "session.revoked",
+          { kind: "subject", subjectId: actorId },
+        );
+      }
+    } else {
+      const state = consumerProductState(subject, normalized);
+      await persistRecord(
+        { ...subject, consumerProductStates: updateConsumerProductState(subject, normalized, state.status, true),
+          updatedAt: new Date().toISOString() },
+        "session.account-revoked", { kind: "subject", subjectId: actorId },
+      );
+    }
+  });
 }

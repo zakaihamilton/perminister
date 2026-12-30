@@ -17,6 +17,7 @@ import {
 } from "../domain";
 import { authMutationQueue } from "../mutation-queue";
 import { withRequestPerformanceSpan } from "../performance";
+import { getClientSecurityPolicy, isFreshMfa } from "../security/mfa";
 import {
   createSessionActivityCookieValue,
   extractSessionIdFromToken,
@@ -72,6 +73,7 @@ function hasSessionExpired(record: SessionRecord, now: number): boolean {
 
 export async function createSession(
   subjectId: SubjectId,
+  authenticatedAt: string | null | undefined = undefined,
 ): Promise<{ session: SessionRecord; token: string }> {
   return withRequestPerformanceSpan("auth.session.create", () =>
     authMutationQueue.run(async () => {
@@ -92,6 +94,7 @@ export async function createSession(
         subjectId,
         verifierDigestHex: hashHex(token),
         authVersion: subject.authVersion,
+        ...(authenticatedAt !== null ? { authenticatedAt: authenticatedAt ?? now.toISOString() } : {}),
         createdAt: now.toISOString(),
         lastActivityAt: now.toISOString(),
         expiresAt: new Date(now.getTime() + SESSION_LIFETIME_MS).toISOString(),
@@ -165,8 +168,18 @@ export async function createConsumerSessionUnlocked(
     scopes: readonly string[];
     scope: string;
   },
+  mfaVerifiedAt?: string,
+  authenticatedAt?: string,
 ): Promise<{ session: SessionRecord; token: string }> {
   const subjectId = subject.subjectId;
+  const client = await loadRecord("consumer-client", clientId);
+  if (!client || client.record.status !== "active" || client.record.productId !== productId) {
+    throw new Error("Application client is unavailable.");
+  }
+  const securityPolicy = await getClientSecurityPolicy(clientId, !!(client.record.securityPolicyManaged || client.record.securityPolicyPending));
+  if (securityPolicy.requireMfa && !isFreshMfa(mfaVerifiedAt, securityPolicy.freshSeconds)) {
+    throw new Error("Multifactor verification is required.");
+  }
   requireVerifiedActiveSubject(subject, productId);
   if (requiresConsumerPasswordSetup(subject, productId)) {
     throw new Error("Required password setup is not complete.");
@@ -182,10 +195,12 @@ export async function createConsumerSessionUnlocked(
     subjectId,
     verifierDigestHex: hashHex(token),
     authVersion: subject.authVersion,
+    ...(authenticatedAt ? { authenticatedAt } : {}),
     applicationClientId: clientId,
     ...(oauthBinding?.oauthClientId ? { oauthClientId: oauthBinding.oauthClientId } : {}),
     productId,
     productSessionVersion: productState.sessionVersion,
+    ...(mfaVerifiedAt ? { mfaVerifiedAt } : {}),
     ...(oauthBinding
       ? {
           resource: oauthBinding.resource,
@@ -265,6 +280,12 @@ export async function getSessionFromToken(
         !equalHex(record.verifierDigestHex, hashHex(token))
       )
         return null;
+      if (record.applicationClientId) {
+        const client = await loadRecord("consumer-client", record.applicationClientId);
+        if (!client || client.record.status !== "active" || client.record.productId !== record.productId) return null;
+        const policy = await getClientSecurityPolicy(record.applicationClientId, !!(client.record.securityPolicyManaged || client.record.securityPolicyPending));
+        if (policy.requireMfa && !record.mfaVerifiedAt) return null;
+      }
       if (record.oauthClientId) {
         const registeredClient = await loadRecord("oauth-client-registration", record.oauthClientId);
         if (!registeredClient || !isOAuthClientRegistrationActive(registeredClient.record)) {

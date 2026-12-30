@@ -29,6 +29,7 @@ import {
   setSessionCookie,
 } from "@/lib/auth/service";
 import { dashboardReturnTo, firstValue, publicActionError } from "./shared";
+import { InvitationMfaRequiredError } from "@/lib/auth/service/invitations";
 
 export async function registerAction(formData: FormData): Promise<void> {
   const email = firstValue(formData, "email");
@@ -110,7 +111,12 @@ export async function registerAction(formData: FormData): Promise<void> {
         subject.subjectId,
         invitationToken,
       );
-    } catch {
+    } catch (error) {
+      if (error instanceof InvitationMfaRequiredError) {
+        const session = await createSession(subject.subjectId);
+        await setSessionCookie(session.token);
+        redirect(`/accept-invitation?token=${encodeURIComponent(invitationToken)}`);
+      }
       // An invalid invitation does not verify a new account; normal email verification remains available.
     }
     if (acceptedOrganizationId) {

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { PreviewDropdown, PreviewToolbar } from "ui-preview-kit";
 import { AuthorizationView } from "@/components/authorization-view";
 import { InvitationView } from "@/components/invitation-view";
+import { MfaVerificationForm } from "@/components/mfa-verification-form";
 import { SitePageSkeleton } from "@/components/site-page-skeleton";
 import { isUiPreviewAllowed } from "@/lib/ui-preview-access";
 import { consumerAuthorization } from "../fixtures";
@@ -14,7 +15,7 @@ export default async function AuthPreview({
 }) {
   if (!isUiPreviewAllowed()) notFound();
   const query = await searchParams;
-  const view = query.view === "invitation" ? "invitation" : "authorization";
+  const view = query.view === "invitation" || query.view === "mfa" ? query.view : "authorization";
   const productIds = ["postparticle", "visitoring", "nanogres"] as const;
   const productId = productIds.find((id) => id === query.product) ?? null;
   const loading = query.state === "loading";
@@ -43,7 +44,9 @@ export default async function AuthPreview({
             <a href={`/ui-preview/auth?view=${view}&state=ready&product=nanogres`}>Nanogres</a>
             <a href={`/ui-preview/auth?view=authorization&state=loading${productQuery}`}>Loading</a>
             <a href={`/ui-preview/auth?view=authorization&state=consent${productQuery}`}>Consent</a>
+            <a href={`/ui-preview/auth?view=authorization&state=accounts${productQuery}`}>Account selection</a>
             <a href={`/ui-preview/auth?view=invitation${productQuery}`}>Invitation</a>
+            <a href="/ui-preview/auth?view=mfa">MFA</a>
             <a href={`/ui-preview/auth?view=${view}&state=invalid${productQuery}`}>Invalid</a>
           </>
         }
@@ -63,19 +66,37 @@ export default async function AuthPreview({
               label: "Invitation",
               href: `/ui-preview/auth?view=invitation${productQuery}`,
             },
+            { value: "mfa", label: "Multifactor verification", href: "/ui-preview/auth?view=mfa" },
           ]}
         />
       </PreviewToolbar>
       {loading ? (
         <SitePageSkeleton variant="authorization" />
+      ) : view === "mfa" ? (
+        <main className="page-shell auth-page-shell">
+          <div className="container auth-page">
+            <nav aria-label="MFA scenarios">
+              <a href="/ui-preview/auth?view=mfa">Enrollment</a>{" · "}
+              <a href="/ui-preview/auth?view=mfa&state=enrolled">Verification</a>
+            </nav>
+            <MfaVerificationForm preview clientId="preview" appName="Example app"
+              next="/ui-preview" enrolled={query.state === "enrolled"} />
+          </div>
+        </main>
       ) : view === "authorization" ? (
         invalid ? (
           <AuthorizationView error="" />
+        ) : query.state === "accounts" ? (
+          <AuthorizationView
+            authorization={{ ...consumerAuthorization, resource: null }}
+            error="" accountSelection signedInAs="alex@example.test" selectedSubjectId="preview-subject"
+          />
         ) : consent ? (
           <AuthorizationView
             authorization={consumerAuthorization}
             error=""
             signedInAs="alex@example.test"
+            selectedSubjectId="preview-subject"
           />
         ) : (
           <main className="page-shell auth-page-shell">

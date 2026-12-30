@@ -28,7 +28,7 @@ function authorizationParamsFromFormData(formData: FormData): URLSearchParams {
     code_challenge: firstValue(formData, "code_challenge"),
     code_challenge_method: firstValue(formData, "code_challenge_method"),
   });
-  for (const name of ["nonce", "scope", "resource"] as const) {
+  for (const name of ["nonce", "scope", "resource", "acr_values"] as const) {
     const value = firstValue(formData, name);
     if (value) params.set(name, value);
   }
@@ -58,14 +58,18 @@ export async function approveConsumerAuthorizationAction(formData: FormData): Pr
   const current = await withRequestPerformanceSpan("auth.oidc.browser-session-validation", () =>
     getCurrentSession(),
   );
-  if (!current) {
+  const expectedSubjectId = firstValue(formData, "expected_subject_id");
+  if (!current || !expectedSubjectId || current.subject.subjectId !== expectedSubjectId) {
+    const retryAuthorization = current
+      ? { ...authorization, prompt: "select_account" as const }
+      : authorization;
     const returnTo = safeConsumerAuthorizationReturnTo(
-      `/oauth/authorize?${consumerAuthorizationQuery(authorization)}`,
+      `/oauth/authorize?${consumerAuthorizationQuery(retryAuthorization)}`,
     );
     redirect(returnTo ? `/login?next=${encodeURIComponent(returnTo)}` : "/login?error=sso");
   }
 
-  await completeConsumerAuthorization(current.subject.subjectId, authorization);
+  await completeConsumerAuthorization(current.subject.subjectId, authorization, current.session.sessionId, current.session.authenticatedAt);
 }
 
 export async function cancelConsumerAuthorizationAction(formData: FormData): Promise<void> {

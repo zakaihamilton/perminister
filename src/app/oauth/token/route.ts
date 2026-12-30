@@ -125,6 +125,8 @@ export const POST = withApiRoutePerformance(
               clientId: oauthClientId!,
               nonce,
               scopes: exchanged.scope?.split(" ").filter(Boolean) ?? [],
+              mfaVerifiedAt: exchanged.session.mfaVerifiedAt,
+              authenticatedAt: exchanged.session.authenticatedAt,
               subject: exchanged.subject,
             });
           })

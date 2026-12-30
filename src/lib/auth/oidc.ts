@@ -209,6 +209,7 @@ export function getOidcDiscoveryDocument() {
     scopes_supported: [...OIDC_SCOPES],
     token_endpoint_auth_methods_supported: ["none", "client_secret_basic"],
     code_challenge_methods_supported: ["S256"],
+    acr_values_supported: ["urn:perminister:mfa"],
     claims_supported: [
       "iss",
       "sub",
@@ -216,6 +217,9 @@ export function getOidcDiscoveryDocument() {
       "exp",
       "iat",
       "auth_time",
+      "acr",
+      "amr",
+      "mfa_verified_at",
       "nonce",
       "email",
       "email_verified",
@@ -247,6 +251,8 @@ export function signOidcIdToken(input: {
   clientId: string;
   nonce: string;
   scopes: readonly string[];
+  mfaVerifiedAt?: string;
+  authenticatedAt?: string;
   subject: {
     subjectId: string;
     primaryEmail: string | null;
@@ -264,9 +270,16 @@ export function signOidcIdToken(input: {
     aud: input.clientId,
     iat: now,
     exp: now + 300,
-    auth_time: now,
     nonce: input.nonce,
   };
+  if (input.authenticatedAt && Number.isFinite(Date.parse(input.authenticatedAt))) {
+    payload.auth_time = Math.floor(Date.parse(input.authenticatedAt) / 1000);
+  }
+  if (input.mfaVerifiedAt) {
+    payload.acr = "urn:perminister:mfa";
+    payload.amr = ["mfa", "otp"];
+    payload.mfa_verified_at = Math.floor(Date.parse(input.mfaVerifiedAt) / 1000);
+  }
   const grantedScopes = new Set(input.scopes);
   if (grantedScopes.has("email") && input.subject.primaryEmail) {
     payload.email = input.subject.primaryEmail;

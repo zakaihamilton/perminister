@@ -18,6 +18,8 @@ import {
 } from "../domain";
 import { sameEmailIdentity } from "../email-identity";
 import { authMutationQueue } from "../mutation-queue";
+import { getMfaProof, isFreshMfa } from "../security/mfa";
+import { getProductMfaRequirement } from "./product-security";
 import { requireProductRoleUnlocked } from "./core";
 import { equalHex, hashHex } from "./passwords";
 import {
@@ -536,9 +538,36 @@ export async function hasActiveInvitationForEmail(
   });
 }
 
+export class InvitationMfaRequiredError extends Error {
+  constructor() {
+    super("Fresh multifactor verification is required to accept this invitation.");
+  }
+}
+
+/** Return verification requirements only for a valid invitation addressed to this account. */
+export async function getInvitationVerification(subjectId: SubjectId, token: string) {
+  const match = /^([0-9a-f-]{36})\.([A-Za-z0-9_-]{43})$/i.exec(token);
+  if (!match) return null;
+  try { assertOpaqueId(match[1]); } catch { return null; }
+  return authMutationQueue.read(async () => {
+    const [invitation, subject] = await Promise.all([
+      loadRecord("organization-invitation", match[1]), loadSubjectUnlocked(subjectId),
+    ]);
+    const record = invitation?.record;
+    if (!record?.productId || !subject?.primaryEmail || subject.status !== "active" ||
+      record.consumedAt || record.revokedAt || Date.parse(record.expiresAt) <= Date.now() ||
+      !sameEmailIdentity(record.email, subject.primaryEmail) ||
+      !equalHex(record.verifierDigestHex, hashHex(token))) return null;
+    const product = await store().readProduct(record.organizationId, record.productId);
+    if (!product) return null;
+    return getProductMfaRequirement(record.productId, product.sharedProductRef?.sourceOrganizationId ?? record.organizationId);
+  });
+}
+
 export async function acceptOrganizationInvitation(
   subjectId: SubjectId,
   token: string,
+  browserSessionId?: string,
 ): Promise<OrganizationId> {
   const match = /^([0-9a-f-]{36})\.([A-Za-z0-9_-]{43})$/i.exec(token);
   if (!match) throw new Error("This invitation is invalid or expired.");
@@ -562,6 +591,19 @@ export async function acceptOrganizationInvitation(
         throw new Error(
           "This invitation is invalid or expired, or it was sent to another email address.",
         );
+      }
+      if (current.record.productId) {
+        const invitedProduct = await store().readProduct(current.record.organizationId, current.record.productId);
+        const policy = invitedProduct
+          ? await getProductMfaRequirement(
+              current.record.productId,
+              invitedProduct.sharedProductRef?.sourceOrganizationId ?? current.record.organizationId,
+            )
+          : null;
+        if (policy) {
+          const proof = browserSessionId ? await getMfaProof(browserSessionId, policy.clientId) : null;
+          if (!isFreshMfa(proof, policy.freshSeconds)) throw new InvitationMfaRequiredError();
+        }
       }
       if (!(await loadApprovedOrganizationUnlocked(current.record.organizationId))) {
         throw new Error(

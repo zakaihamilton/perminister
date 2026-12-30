@@ -81,6 +81,24 @@ export class MemoryStore {
     string,
     { formatVersion: 1; revision: number; writtenAt: string; record: AuthRecord }
   >();
+  readonly securityState = new Map<string, unknown>();
+
+  async readSecurityState<Value>(path: string): Promise<Value | null> {
+    return (this.securityState.get(path) as Value | undefined) ?? null;
+  }
+
+  async writeSecurityState(path: string, value: unknown): Promise<void> {
+    this.securityState.set(path, structuredClone(value));
+  }
+
+  async deleteSecurityState(path: string): Promise<void> {
+    this.securityState.delete(path);
+  }
+
+  async listSecurityStatePaths(): Promise<string[]> {
+    return [...this.securityState.keys()];
+  }
+
   readonly events: AuthEvent[] = [];
   readonly writes: AuthRecord[] = [];
   objectReads = 0;

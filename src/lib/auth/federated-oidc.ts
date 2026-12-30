@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import {
@@ -9,16 +9,20 @@ import {
 } from "./service";
 import {
   completeExternalOidcSignIn,
+  createExternalOidcLoginState,
   createExternalOidcAuthorizationUrl,
   extractVerifiedOidcIdentity,
+  ExternalFreshAuthenticationRequiredError,
+  freshLoginErrorRedirect,
   parseExternalOidcLoginState,
   readExternalOidcLoginRequest,
   readSingleQueryParam,
+  requestsFreshLogin,
+  writeExternalOidcLoginStateCookie,
 } from "./external-oidc-helpers";
 import { NO_STORE_HEADERS, publicRedirectResponse } from "./http";
 
 export const FEDERATED_OIDC_CALLBACK_PATH = "/auth/oidc/callback";
-const OIDC_STATE_COOKIE_MAX_AGE_SECONDS = 10 * 60;
 
 type ProviderConfiguration = {
   issuer: string;
@@ -42,6 +46,7 @@ type OidcLoginState = {
   providerKey: string;
   next: string | null;
   invitationToken: string;
+  startedAt?: number;
 };
 
 type OidcIdentityClaims = {
@@ -50,6 +55,7 @@ type OidcIdentityClaims = {
   email_verified: true;
   given_name?: string;
   family_name?: string;
+  authenticatedAt?: string;
 };
 
 function oidcStateCookieName(): string {
@@ -162,6 +168,7 @@ function parseLoginState(value: string | undefined): OidcLoginState | null {
     providerKey,
     next: parsed.next,
     invitationToken: parsed.invitationToken,
+    startedAt: parsed.startedAt,
   };
 }
 
@@ -175,31 +182,17 @@ export async function handleFederatedOidcLoginStart(request: Request): Promise<R
 
   try {
     const metadata = await discoverProvider(configuration);
-    const state = randomBytes(32).toString("base64url");
-    const nonce = randomBytes(32).toString("base64url");
-    const codeVerifier = randomBytes(32).toString("base64url");
     const redirectUri = new URL(FEDERATED_OIDC_CALLBACK_PATH, origin).toString();
-    const storedState: OidcLoginState = {
-      state,
-      nonce,
-      codeVerifier,
+    const storedState = createExternalOidcLoginState({
       redirectUri,
       providerKey: configuration.providerKey,
       next,
       invitationToken,
-    };
-    const cookieValue = Buffer.from(JSON.stringify(storedState)).toString("base64url");
-    if (cookieValue.length > 4_000) {
+    });
+    if (!(await writeExternalOidcLoginStateCookie(oidcStateCookieName(), storedState))) {
       return publicRedirectResponse(request, "/login?error=oidc_request");
     }
-    const cookieStore = await cookies();
-    cookieStore.set(oidcStateCookieName(), cookieValue, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: OIDC_STATE_COOKIE_MAX_AGE_SECONDS,
-    });
+    const { state, nonce, codeVerifier } = storedState;
     const authorizationUrl = createExternalOidcAuthorizationUrl({
       authorizationEndpoint: metadata.authorization_endpoint,
       clientId: configuration.clientId,
@@ -207,6 +200,10 @@ export async function handleFederatedOidcLoginStart(request: Request): Promise<R
       state,
       nonce,
       codeVerifier,
+      ...(requestsFreshLogin(next)
+        ? { prompt: "login", maxAge: 0 }
+        : next && new URL(next, "https://perminister.invalid").searchParams.get("prompt") === "select_account"
+          ? { prompt: "select_account" } : {}),
     });
     return new Response(null, {
       status: 303,
@@ -274,6 +271,7 @@ async function exchangeAuthorizationCode(
     state.nonce,
     configuration.clientId,
     "The identity provider did not return a verified email address.",
+    requestsFreshLogin(state.next) ? { startedAt: state.startedAt ?? null } : undefined,
   );
 }
 
@@ -311,6 +309,7 @@ export async function handleFederatedOidcLoginCallback(request: Request): Promis
     return await completeExternalOidcSignIn({
       request,
       loginState,
+      authenticatedAt: identity.authenticatedAt,
       signIn: () =>
         signInWithExternalIdentity({
           provider: configuration.providerKey,
@@ -322,6 +321,9 @@ export async function handleFederatedOidcLoginCallback(request: Request): Promis
         }),
     });
   } catch (error) {
+    if (error instanceof ExternalFreshAuthenticationRequiredError) {
+      return freshLoginErrorRedirect(request, loginState.next);
+    }
     if (error instanceof FederatedAccountLinkRequiredError) {
       return publicRedirectResponse(request, "/login?error=oidc_link_required");
     }

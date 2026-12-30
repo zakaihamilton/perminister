@@ -20,6 +20,7 @@ import {
   parseOAuthScopeList,
 } from "../oauth-uris";
 import { withRequestPerformanceSpan } from "../performance";
+import { getClientSecurityPolicy, isFreshMfa } from "../security/mfa";
 import { hasActiveConsumerProductEntitlement } from "./core";
 import { equalHex, hashHex } from "./passwords";
 import { loadRecord, loadSubjectUnlocked, persistRecord } from "./persistence";
@@ -53,6 +54,8 @@ export async function createConsumerAuthorizationCode(
   scope: string | null,
   resource: string | null = null,
   consumerClientId: string = oauthClientId,
+  mfaVerifiedAt: string | null = null,
+  authenticatedAt?: string,
 ): Promise<string> {
   assertOpaqueId(consumerClientId);
   assertOpaqueId(oauthClientId);
@@ -102,6 +105,11 @@ export async function createConsumerAuthorizationCode(
       throw new Error("Choose an active application client.");
     }
     const profile = client.record;
+    const securityPolicy = await getClientSecurityPolicy(profile.consumerClientId, !!(profile.securityPolicyManaged || profile.securityPolicyPending));
+    if (securityPolicy.requireMfa &&
+      !isFreshMfa(mfaVerifiedAt, securityPolicy.freshSeconds)) {
+      throw new InvalidConsumerAuthorizationCodeError();
+    }
     const legacyRedirectUri = profile.appOrigin
       ? new URL("/auth/perminister/callback", profile.appOrigin).toString()
       : null;
@@ -155,7 +163,9 @@ export async function createConsumerAuthorizationCode(
         : {}),
       subjectId,
       authVersion: subject.authVersion,
+      ...(authenticatedAt ? { authenticatedAt } : {}),
       productSessionVersion: productState.sessionVersion,
+      ...(mfaVerifiedAt ? { mfaVerifiedAt } : {}),
       codeDigestHex: hashHex(code),
       codeChallenge,
       nonce,
@@ -225,6 +235,10 @@ export async function exchangeConsumerAuthorizationCode(
         : loadRecord("oauth-client-registration", oauthClientId),
     ]);
     const profile = client?.record;
+    const securityPolicy = await getClientSecurityPolicy(codeRecord.consumerClientId, !!(profile?.securityPolicyManaged || profile?.securityPolicyPending));
+    if (securityPolicy.requireMfa && !isFreshMfa(codeRecord.mfaVerifiedAt, securityPolicy.freshSeconds)) {
+      throw new InvalidConsumerAuthorizationCodeError();
+    }
     const legacyRedirectUri = profile?.appOrigin
       ? new URL("/auth/perminister/callback", profile.appOrigin).toString()
       : null;
@@ -362,6 +376,8 @@ export async function exchangeConsumerAuthorizationCode(
             scope: codeRecord.scope ?? "",
           }
         : undefined,
+      codeRecord.mfaVerifiedAt,
+      codeRecord.authenticatedAt,
     );
     return {
       ...created,

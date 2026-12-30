@@ -111,6 +111,7 @@ export const GET = withApiRoutePerformance(
           session: {
             createdAt: current.session.createdAt,
             expiresAt: current.session.expiresAt,
+            ...(current.session.mfaVerifiedAt ? { mfaVerifiedAt: current.session.mfaVerifiedAt } : {}),
           },
           organizations,
         },

@@ -11,6 +11,7 @@ import {
   type SubjectId,
 } from "../domain";
 import { authMutationQueue } from "../mutation-queue";
+import { requireProductOwnerVerification } from "./product-security";
 import {
   listProductsByProductIdDuringRender,
   listRecordsWithRecovery,
@@ -130,6 +131,7 @@ export async function installPublicProduct(
   actorId: SubjectId,
   organizationId: string,
   sourceProductRecordId: string,
+  browserSessionId?: string,
 ): Promise<ProductRecord> {
   assertOpaqueId(sourceProductRecordId);
   return authMutationQueue.run(async () => {
@@ -175,6 +177,7 @@ export async function installPublicProduct(
               (membership.role === "owner" || membership.role === "admin"),
           );
           if (!hasProductManager) {
+            await requireProductOwnerVerification(source.productId, source.organizationId, browserSessionId);
             await assignSharedProductOwnerUnlocked(actorId, organizationId, source.productId);
           }
           return installed;
@@ -182,6 +185,7 @@ export async function installPublicProduct(
         throw new Error("This public product installation could not be loaded.");
       }
 
+      await requireProductOwnerVerification(source.productId, source.organizationId, browserSessionId);
       const now = new Date().toISOString();
       const { stagedAccessRoleCatalog: _stagedAccessRoleCatalog, ...publishedSource } = source;
       const installation: ProductRecord = {

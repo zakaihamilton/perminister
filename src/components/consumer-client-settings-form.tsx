@@ -10,6 +10,7 @@ import {
   ConsumerClientOriginField,
 } from "@/components/consumer-client-form-fields";
 import { ConsumerRegistrationFields } from "@/components/consumer-registration-fields";
+import { ClientSecurityPolicyForm } from "@/components/client-security-policy-form";
 import { submitStableAction } from "@/lib/action-client";
 import type { ConsumerClientSummary } from "@/lib/auth/service";
 
@@ -19,12 +20,14 @@ export function ConsumerClientSettingsForm({
   productId,
   returnTo,
   clientsPath,
+  preview = false,
 }: {
   client: ConsumerClientSummary;
   organizationId: string;
   productId: string;
   returnTo: string;
   clientsPath: string;
+  preview?: boolean;
 }) {
   const router = useRouter();
   const [state, setState] = useState<ConsumerClientActionState>({});
@@ -53,6 +56,7 @@ export function ConsumerClientSettingsForm({
   }
 
   return (
+    <>
     <section className="dashboard-card">
       <div className="dashboard-card-heading">
         <div>
@@ -157,5 +161,8 @@ export function ConsumerClientSettingsForm({
         </div>
       </form>
     </section>
+    <ClientSecurityPolicyForm organizationId={organizationId} productId={productId}
+      clientId={client.clientId} preview={preview} />
+    </>
   );
 }

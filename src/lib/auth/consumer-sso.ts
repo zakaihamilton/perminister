@@ -25,7 +25,8 @@ export type ConsumerAuthorizationRequest = {
   nonce: string | null;
   scope: string | null;
   scopes: readonly string[];
-  prompt: "login" | null;
+  prompt: "login" | "select_account" | null;
+  mfaRequested?: boolean;
   codeChallenge: string;
 };
 
@@ -73,6 +74,7 @@ export function parseConsumerAuthorizationRequest(
   const nonce = params.get("nonce") ?? "";
   const scope = params.get("scope") ?? "";
   const prompt = params.get("prompt") ?? "";
+  const acr = params.get("acr_values") ?? "";
   const codeChallenge = params.get("code_challenge") ?? "";
   const resource = params.get("resource") ?? "";
   const challengeMethod = params.get("code_challenge_method");
@@ -111,12 +113,13 @@ export function parseConsumerAuthorizationRequest(
     params.getAll("scope").length > 1 ||
     params.getAll("resource").length > 1 ||
     (params.has("prompt") && params.getAll("prompt").length !== 1) ||
+    (params.has("acr_values") && (params.getAll("acr_values").length !== 1 || acr !== "urn:perminister:mfa")) ||
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(clientId) ||
     responseType !== "code" ||
     challengeMethod !== "S256" ||
     !/^[A-Za-z0-9_-]{43}$/.test(state) ||
     (!legacyRequest && !oidcRequest && !resourceScopeShape) ||
-    (params.has("prompt") && prompt !== "login") ||
+    (params.has("prompt") && prompt !== "login" && prompt !== "select_account") ||
     !/^[A-Za-z0-9_-]{43}$/.test(codeChallenge) ||
     redirectUri.length > 2048
   ) {
@@ -179,7 +182,8 @@ export function parseConsumerAuthorizationRequest(
     nonce: legacyRequest || !hasNonce ? null : nonce,
     scope: legacyRequest ? null : hasScope ? scope : null,
     scopes: legacyRequest ? [] : scopeTokens,
-    prompt: params.has("prompt") ? "login" : null,
+    prompt: prompt === "login" || prompt === "select_account" ? prompt : null,
+    ...(acr ? { mfaRequested: true } : {}),
     codeChallenge,
   };
 }
@@ -199,6 +203,7 @@ export function consumerAuthorizationQuery(request: ConsumerAuthorizationRequest
   if (request.scope) query.set("scope", request.scope);
   if (request.resource) query.set("resource", request.resource);
   if (request.prompt) query.set("prompt", request.prompt);
+  if (request.mfaRequested) query.set("acr_values", "urn:perminister:mfa");
   return query.toString();
 }
 

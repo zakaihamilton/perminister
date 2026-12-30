@@ -100,45 +100,65 @@ export async function createOrganization(
   subjectId: SubjectId,
   nameInput: string,
 ): Promise<OrganizationRecord> {
+  return authMutationQueue.run(() => createOrganizationUnlocked(subjectId, nameInput));
+}
+
+export async function assertCanRequestOrganizationUnlocked(subjectId: SubjectId, nameInput: string): Promise<string> {
   const name = organizationName(nameInput);
-  return authMutationQueue.run(async () => {
-    const subject = await loadSubjectUnlocked(subjectId);
-    requireVerifiedActiveSubject(subject);
-    const pendingRequests = await listOrganizationRequestsForSubjectUnlocked(subjectId);
-    if (pendingRequests.some((request) => request.status === "pending")) {
-      throw new Error("An organization request is already pending.");
+  requireVerifiedActiveSubject(await loadSubjectUnlocked(subjectId));
+  const pendingRequests = await listOrganizationRequestsForSubjectUnlocked(subjectId);
+  if (pendingRequests.some((request) => request.status === "pending")) {
+    throw new Error("An organization request is already pending.");
+  }
+  return name;
+}
+
+export async function createOrganizationUnlocked(
+  subjectId: SubjectId,
+  nameInput: string,
+  reservedId?: OrganizationId,
+): Promise<OrganizationRecord> {
+  const existing = reservedId ? await loadRecord("organization", reservedId) : null;
+  if (existing && existing.record.createdBySubjectId !== subjectId) throw new Error("Company unavailable.");
+  if (existing) requireVerifiedActiveSubject(await loadSubjectUnlocked(subjectId));
+  const name = existing ? existing.record.name : await assertCanRequestOrganizationUnlocked(subjectId, nameInput);
+  const now = new Date().toISOString();
+  const organization: OrganizationRecord = existing?.record ?? {
+    kind: "organization",
+    schemaVersion: 1,
+    organizationId: reservedId ?? newOrganizationId(),
+    name,
+    approvalStatus: "pending",
+    createdBySubjectId: subjectId,
+    createdAt: now,
+    updatedAt: now,
+  };
+  if (!existing) await persistRecord(organization, "organization.requested", { kind: "subject", subjectId });
+  const existingMembership = await store().readOrganizationMembership(organization.organizationId, subjectId);
+  if (existingMembership) {
+    if (existingMembership.status !== "active" || existingMembership.role !== "owner") {
+      throw new Error("Company unavailable.");
     }
-    const now = new Date().toISOString();
-    const organization: OrganizationRecord = {
-      kind: "organization",
-      schemaVersion: 1,
-      organizationId: newOrganizationId(),
-      name,
-      approvalStatus: "pending",
-      createdBySubjectId: subjectId,
-      createdAt: now,
-      updatedAt: now,
-    };
-    await persistRecord(organization, "organization.requested", { kind: "subject", subjectId });
-    const membership: OrganizationMembershipRecord = {
-      kind: "organization-membership",
-      schemaVersion: 1,
-      organizationMembershipId: newOrganizationMembershipId(),
-      organizationId: organization.organizationId,
-      subjectId,
-      role: "owner",
-      status: "active",
-      createdAt: now,
-      updatedAt: now,
-    };
-    await persistRecord(
-      membership,
-      "organization.member-added",
-      { kind: "subject", subjectId },
-      { changes: [{ field: "role", before: "None", after: membership.role }] },
-    );
     return organization;
-  });
+  }
+  const membership: OrganizationMembershipRecord = {
+    kind: "organization-membership",
+    schemaVersion: 1,
+    organizationMembershipId: newOrganizationMembershipId(),
+    organizationId: organization.organizationId,
+    subjectId,
+    role: "owner",
+    status: "active",
+    createdAt: now,
+    updatedAt: now,
+  };
+  await persistRecord(
+    membership,
+    "organization.member-added",
+    { kind: "subject", subjectId },
+    { changes: [{ field: "role", before: "None", after: membership.role }] },
+  );
+  return organization;
 }
 
 function organizationSummaryFromMemberships(

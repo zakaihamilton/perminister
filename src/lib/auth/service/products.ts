@@ -13,6 +13,7 @@ import {
   type SubjectId,
 } from "../domain";
 import { authMutationQueue } from "../mutation-queue";
+import { requireProductOwnerVerification } from "./product-security";
 import { withRequestPerformanceSpan } from "../performance";
 import { getOrganizationForSubject } from "./organizations";
 import {
@@ -201,6 +202,7 @@ export async function createOrganizationProduct(
   actorId: SubjectId,
   organizationId: string,
   input: ProductDetailsInput,
+  browserSessionId?: string,
 ): Promise<ProductRecord> {
   const productId = validateProductId(input.productId);
   const details = normalizeProductDetails(input);
@@ -228,6 +230,7 @@ export async function createOrganizationProduct(
       if (prior) {
         throw new Error("That product ID is already in use in this organization.");
       }
+      await requireProductOwnerVerification(productId, organizationId, browserSessionId);
       const now = new Date().toISOString();
       const product: ProductRecord = {
         kind: "product",

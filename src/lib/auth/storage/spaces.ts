@@ -486,6 +486,35 @@ export class SpacesAuthStore {
   }
 
   async writeRecord(inputRecord: AuthRecord): Promise<void> {
+    await this.writeRecordInternal(inputRecord);
+  }
+
+  private securityStateKey(path: string): string {
+    if (!/^[a-z0-9-]+(?:\/[a-zA-Z0-9-]+)*\.json$/.test(path)) {
+      throw new Error("Invalid security state path.");
+    }
+    return `security/app/${path}`;
+  }
+
+  readSecurityState<Value>(path: string): Promise<Value | null> {
+    return this.s3.readJson<Value>(this.securityStateKey(path));
+  }
+
+  writeSecurityState(path: string, value: unknown): Promise<void> {
+    assertNoPlaintextSecrets(value);
+    return this.s3.writeJson(this.securityStateKey(path), value);
+  }
+
+  deleteSecurityState(path: string): Promise<void> {
+    return this.s3.deleteObjectAtKey(this.securityStateKey(path));
+  }
+
+  async listSecurityStatePaths(): Promise<string[]> {
+    const prefix = "security/app/";
+    return (await this.s3.listKeys(prefix)).map((key) => key.slice(prefix.length));
+  }
+
+  private async writeRecordInternal(inputRecord: AuthRecord): Promise<void> {
     const record = lowercaseScopeIdentifiersInRecord(inputRecord) as AuthRecord;
     if (record.schemaVersion !== 1) throw new Error("Unsupported auth record schema version");
     assertOpaqueId(authRecordId(record));
@@ -665,7 +694,8 @@ export class SpacesAuthStore {
             wrapRecord(grant as AuthRecordFor<Kind>),
           );
         }
-        return isAuthRecord(record, kind) ? [wrapRecord(record as AuthRecordFor<Kind>)] : [];
+        if (!isAuthRecord(record, kind)) return [];
+        return [wrapRecord(record as AuthRecordFor<Kind>)];
       },
     );
     return records.flat();

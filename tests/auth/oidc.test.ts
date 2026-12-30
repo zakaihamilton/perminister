@@ -95,4 +95,18 @@ describe("Perminister OpenID provider", () => {
     );
     expect(() => assertOidcSigningKeyReady()).toThrow(/does not match the published JWKS/);
   });
+
+  it("reports the verified authentication time and omits it when unknown", () => {
+    configure();
+    const input = {
+      clientId: "11111111-1111-4111-8111-111111111111",
+      nonce: "n".repeat(43),
+      scopes: ["openid"],
+      subject: { subjectId: "22222222-2222-4222-8222-222222222222", primaryEmail: null, emailVerifiedAt: null },
+    };
+    const claims = (token: string) => JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString());
+    const authenticatedAt = "2025-01-01T12:00:00.000Z";
+    expect(claims(signOidcIdToken({ ...input, authenticatedAt })).auth_time).toBe(Date.parse(authenticatedAt) / 1000);
+    expect(claims(signOidcIdToken(input))).not.toHaveProperty("auth_time");
+  });
 });
