@@ -14,7 +14,9 @@ session, since the next authorization displays the chooser even if the central S
 ## Storage and setup
 
 Security settings, MFA factors, recovery-code hashes, and company bindings use the existing
-primary storage backend. No separate database, bucket, or ledger initialization is required.
+primary storage backend. Optional independent S3 recovery protection is described in
+[S3 recovery protection](s3-recovery-protection.md). It uses a reserved folder in the existing bucket
+and requires initialization and restore exclusions.
 
 Configure `PERMINISTER_MFA_ENCRYPTION_KEY` as a randomly generated 32-byte base64 key in each
 runtime that saves policies or verifies or enrolls authenticators. Keep a protected recovery copy in the secret
@@ -104,9 +106,51 @@ acceptance updates membership automatically and the integration can check compan
 GET. Add `company:register` to sensitive actions to require fresh verification for registration.
 The client must already allow the user to sign in.
 
-## Restoring and lost authenticators
+## Optional product invitations
 
-The primary backup can contain old sessions, passwords, permissions, policies, API keys, MFA
+Enable **Enable the product invitation API** for the client. An optional completion callback must
+use the exact origin of its registered app origin or OAuth redirect URIs, use HTTPS in production,
+and have no query or fragment. Configure the full callback path in the policy. Existing clients
+retain their current invitation behavior until this setting is enabled.
+
+First register the company through the company endpoint, wait for approval, and install the product.
+The integration
+then calls `POST /api/auth/consumer/invitations` with the client credentials, an authorized product
+owner or administrator's bearer session, and JSON containing `organizationId`, a fresh UUID
+`requestId`, `email`, and optional `role` (`member` or `admin`) and `accessRoleId`. Only owners
+can invite administrators. Resource-bound sessions need the `invitations:write` scope. Configured
+fresh-verification policies apply to this mutation. Email delivery must be configured.
+
+Retry an identical request with the same `requestId`. A pending, failed, or conflicting request
+returns 409 and needs reconciliation or a new request ID. Failed delivery attempts revoke any
+created invitation when possible. The response contains an invitation ID, never the email token.
+
+If either callback is configured, supply a random, app-generated `state` of 32–128 base64url characters
+bound to the intended user and pending invitation. If an **API invitation verification URI** is set,
+the invitee signs in to Perminister and is redirected there with `code` and `state` before any
+membership is granted. Validate the app's state. Retain it until the completion callback if one is
+configured. The confidential app calls
+`POST /api/auth/consumer/invitations/verification` with `{"code":"...","action":"inspect"}`
+to obtain the bound subject and email. Verify that identity using the app's own process, then call
+the same endpoint with `action` set to `approve`. Only approve after verification. The response
+contains a short-lived `returnUrl`. Redirect the same browser there to finish acceptance in
+Perminister. The approval code and return ticket can each be used once. The return ticket is bound
+to the original signed-in subject. Do not log codes, tickets, or return URLs.
+
+If a completion callback is configured, after normal invitation acceptance, Perminister
+redirects to the configured callback with `code` and `state`. Validate and consume the app's state
+before exchanging the code server-to-server at
+`POST /api/auth/consumer/invitations/complete` with client credentials and `{"code":"..."}`.
+The five-minute code is single-use and returns `subjectId`, `organizationId`, and `productId`.
+Match these against the app's authenticated user and intended organization before granting access.
+Use a no-referrer policy on callback pages and remove codes from browser URLs promptly.
+The callback does not create an app session. If completion fails, the user can open the app and
+sign in normally. Direct invitations from other Perminister management screens remain available.
+The product must enforce its own verification before granting app access through those paths.
+
+## Restoring without independent protection and lost authenticators
+
+When S3 recovery protection is disabled, the primary backup can contain old sessions, passwords, permissions, policies, API keys, MFA
 factors, and unused recovery codes. There is no independent record of changes made after the
 backup. A restore can therefore resurrect revoked access or consumed codes. Perminister cannot
 detect a rollback automatically.

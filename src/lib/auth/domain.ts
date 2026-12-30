@@ -196,6 +196,8 @@ export interface OrganizationInvitationRecord {
   productId?: ProductId;
   /** Product catalog role to apply when the invitee accepts. */
   accessRoleId?: string;
+  /** Optional, exact callback captured when an integration creates this invitation. */
+  completion?: { clientId: string; uri?: string; verificationUri?: string; state: string };
   email: string;
   role: Exclude<OrganizationRole, "owner">;
   verifierDigestHex: string;

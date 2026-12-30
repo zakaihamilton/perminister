@@ -10,7 +10,7 @@ vi.mock("../../src/lib/auth/service/persistence", () => ({ store: () => mocks.st
 import { SpacesAuthStore } from "../../src/lib/auth/storage/spaces";
 import {
   beginMfaEnrollment, consumeSecurityPasswordAttempt, getClientSecurityPolicy, getMfaProof,
-  saveClientSecurityPolicy, verifyMfa,
+  parseSecurityPolicy, saveClientSecurityPolicy, verifyMfa,
 } from "../../src/lib/auth/security/mfa";
 
 const subject = "11111111-1111-4111-8111-111111111111";
@@ -61,6 +61,18 @@ describe("security state in the primary object store", () => {
     mocks.store = new SpacesAuthStore({ objectClient: objects, identityIndexSecret: "a".repeat(32) });
   });
   afterEach(() => vi.unstubAllEnvs());
+
+  it("validates opt-in invitation callback settings", () => {
+    const policy = { requireMfa: false, sensitiveActions: [], freshSeconds: 300, onboarding: "manual" };
+    expect(parseSecurityPolicy(policy)).not.toHaveProperty("invitationApiEnabled");
+    expect(parseSecurityPolicy({ ...policy, invitationApiEnabled: true,
+      invitationVerificationUri: "https://app.example.test/verify" })).toHaveProperty("invitationVerificationUri", "https://app.example.test/verify");
+    expect(() => parseSecurityPolicy({ ...policy, invitationVerificationUri: "https://app.example.test/verify" })).toThrow();
+    expect(() => parseSecurityPolicy({ ...policy, invitationApiEnabled: true,
+      invitationCallbackUri: "https://app.example.test/complete?next=other" })).toThrow();
+    expect(() => parseSecurityPolicy({ ...policy, invitationApiEnabled: true,
+      invitationVerificationUri: "https://app.example.test/verify#fragment" })).toThrow();
+  });
 
   it("stores policy and its audit together and refuses a missing managed policy", async () => {
     await expect(getClientSecurityPolicy(client, true)).rejects.toThrow("unavailable");

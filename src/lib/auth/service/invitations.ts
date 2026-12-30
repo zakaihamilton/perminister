@@ -21,6 +21,7 @@ import { authMutationQueue } from "../mutation-queue";
 import { getMfaProof, isFreshMfa } from "../security/mfa";
 import { getProductMfaRequirement } from "./product-security";
 import { requireProductRoleUnlocked } from "./core";
+import { consumeInvitationTicketUnlocked, resolveInvitationReferenceUnlocked } from "./invitation-preverification";
 import { equalHex, hashHex } from "./passwords";
 import {
   appendRecordActivityEvent,
@@ -259,6 +260,7 @@ export async function createProductInvitation(
   emailInput: string,
   role: "admin" | "member",
   accessRoleIdInput?: string,
+  completion?: OrganizationInvitationRecord["completion"],
 ): Promise<{ invitation: OrganizationInvitationRecord; token: string; productName: string }> {
   const email = canonicalEmail(emailInput);
   return authMutationQueue.run(() =>
@@ -303,7 +305,7 @@ export async function createProductInvitation(
           { kind: "subject", subjectId: actorId },
         );
       }
-      const { invitation, token } = createInvitationDraft(
+      const draft = createInvitationDraft(
         actorId,
         organizationId,
         email,
@@ -311,6 +313,8 @@ export async function createProductInvitation(
         productId,
         accessRoleId,
       );
+      const { token } = draft;
+      const invitation = completion ? { ...draft.invitation, completion } : draft.invitation;
       await persistRecord(
         invitation,
         "product.invitation-created",
@@ -546,18 +550,17 @@ export class InvitationMfaRequiredError extends Error {
 
 /** Return verification requirements only for a valid invitation addressed to this account. */
 export async function getInvitationVerification(subjectId: SubjectId, token: string) {
-  const match = /^([0-9a-f-]{36})\.([A-Za-z0-9_-]{43})$/i.exec(token);
-  if (!match) return null;
-  try { assertOpaqueId(match[1]); } catch { return null; }
   return authMutationQueue.read(async () => {
+    const reference = await resolveInvitationReferenceUnlocked(subjectId, token);
+    if (!reference) return null;
     const [invitation, subject] = await Promise.all([
-      loadRecord("organization-invitation", match[1]), loadSubjectUnlocked(subjectId),
+      loadRecord("organization-invitation", reference.invitationId), loadSubjectUnlocked(subjectId),
     ]);
     const record = invitation?.record;
     if (!record?.productId || !subject?.primaryEmail || subject.status !== "active" ||
       record.consumedAt || record.revokedAt || Date.parse(record.expiresAt) <= Date.now() ||
       !sameEmailIdentity(record.email, subject.primaryEmail) ||
-      !equalHex(record.verifierDigestHex, hashHex(token))) return null;
+      (!reference.ticketPath && !equalHex(record.verifierDigestHex, hashHex(token)))) return null;
     const product = await store().readProduct(record.organizationId, record.productId);
     if (!product) return null;
     return getProductMfaRequirement(record.productId, product.sharedProductRef?.sourceOrganizationId ?? record.organizationId);
@@ -569,24 +572,24 @@ export async function acceptOrganizationInvitation(
   token: string,
   browserSessionId?: string,
 ): Promise<OrganizationId> {
-  const match = /^([0-9a-f-]{36})\.([A-Za-z0-9_-]{43})$/i.exec(token);
-  if (!match) throw new Error("This invitation is invalid or expired.");
-  assertOpaqueId(match[1]);
   return authMutationQueue.run(async () => {
-    const initial = await loadRecord("organization-invitation", match[1]);
+    const reference = await resolveInvitationReferenceUnlocked(subjectId, token);
+    if (!reference) throw new Error("This invitation is invalid or expired.");
+    const initial = await loadRecord("organization-invitation", reference.invitationId);
     if (!initial) throw new Error("This invitation is invalid or expired.");
     return withOrganizationMutationLock(initial.record.organizationId, async () => {
       const subject = await loadSubjectUnlocked(subjectId);
       if (!subject || subject.status !== "active" || !subject.primaryEmail)
         throw new Error("An active account is required to accept an invitation.");
-      const current = await loadRecord("organization-invitation", match[1]);
+      const current = await loadRecord("organization-invitation", reference.invitationId);
       if (
         !current ||
         current.record.consumedAt ||
         current.record.revokedAt ||
         Date.parse(current.record.expiresAt) <= Date.now() ||
         !sameEmailIdentity(current.record.email, subject.primaryEmail) ||
-        !equalHex(current.record.verifierDigestHex, hashHex(token))
+        (current.record.completion?.verificationUri && !reference.ticketPath) ||
+        (!reference.ticketPath && !equalHex(current.record.verifierDigestHex, hashHex(token)))
       ) {
         throw new Error(
           "This invitation is invalid or expired, or it was sent to another email address.",
@@ -622,6 +625,7 @@ export async function acceptOrganizationInvitation(
           );
         }
       }
+      await consumeInvitationTicketUnlocked(reference);
       const existing = await store().readOrganizationMembership(
         current.record.organizationId,
         subjectId,

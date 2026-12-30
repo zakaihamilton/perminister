@@ -563,6 +563,16 @@ export async function manageConsumerClientSecurityPolicy(
     );
     if (policy !== undefined) {
       const validated = parseSecurityPolicy(policy);
+      for (const callbackUri of [validated.invitationCallbackUri, validated.invitationVerificationUri]) {
+        if (!callbackUri) continue;
+        const origins = new Set([
+          ...(found.record.appOrigin ? [new URL(found.record.appOrigin).origin] : []),
+          ...(found.record.redirectUris ?? []).filter((uri) => !uri.includes("*")).map((uri) => new URL(uri).origin),
+        ]);
+        if (!origins.has(new URL(callbackUri).origin)) {
+          throw new Error("The invitation callback must use a registered application origin.");
+        }
+      }
       const publisher = await consumerClientPublisherProductUnlocked(organizationId, normalized);
       if (found.record.organizationId !== publisher.organizationId) {
         throw new Error("Only the publisher can manage this client's security policy.");

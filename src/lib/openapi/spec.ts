@@ -339,6 +339,54 @@ export function buildOpenApiSpec(): OpenApiDocument {
           responses: { "200": jsonResponse("Revocation completed", "#/components/schemas/GenericJsonObject"), "400": ERROR_RESPONSE, "401": ERROR_RESPONSE, "403": ERROR_RESPONSE },
         },
       },
+      "/api/auth/consumer/invitations": {
+        post: {
+          operationId: "createConsumerProductInvitation",
+          summary: "Send an opt-in product invitation",
+          description: "Requires the invitation API policy, a product owner or administrator session, and invitations:write for resource-bound sessions. Reuse requestId only for identical retries. A callback requires an unpredictable state value.",
+          tags: ["Consumer Members"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          requestBody: {
+            required: true,
+            content: { "application/json": { schema: {
+              type: "object", required: ["organizationId", "requestId", "email"],
+              properties: {
+                organizationId: { type: "string", format: "uuid" }, requestId: { type: "string", format: "uuid" },
+                email: { type: "string", format: "email", maxLength: 320 }, role: { type: "string", enum: ["member", "admin"] },
+                accessRoleId: { type: "string", maxLength: 128 }, state: { type: "string", pattern: "^[A-Za-z0-9_-]{32,128}$" },
+              },
+            } } },
+          },
+          responses: { "200": jsonResponse("Invitation sent or previously sent", "#/components/schemas/GenericJsonObject"), "400": ERROR_RESPONSE, "401": ERROR_RESPONSE, "403": ERROR_RESPONSE, "409": ERROR_RESPONSE, "503": ERROR_RESPONSE },
+        },
+      },
+      "/api/auth/consumer/invitations/complete": {
+        post: {
+          operationId: "redeemConsumerInvitationCompletion",
+          summary: "Redeem a single-use invitation completion code",
+          description: "Server-to-server exchange using the registered client credentials. The app must validate callback state and its own user identity before granting access.",
+          tags: ["Consumer Members"], security: CONSUMER_SECURITY, parameters: [TRACE_ID_PARAM_REF],
+          requestBody: { required: true, content: { "application/json": { schema: {
+            type: "object", required: ["code"], properties: { code: { type: "string", pattern: "^[A-Za-z0-9_-]{43}$" } },
+          } } } },
+          responses: { "200": jsonResponse("Subject and membership identifiers", "#/components/schemas/GenericJsonObject"), "400": ERROR_RESPONSE, "401": ERROR_RESPONSE, "503": ERROR_RESPONSE },
+        },
+      },
+      "/api/auth/consumer/invitations/verification": {
+        post: {
+          operationId: "verifyConsumerProductInvitation",
+          summary: "Inspect or approve an invitation before membership is granted",
+          description: "Use confidential client credentials. Inspect identifies the invitee. Approve only after the product verifies that identity; returns a short-lived Perminister return URL.",
+          tags: ["Consumer Members"], security: CONSUMER_SECURITY, parameters: [TRACE_ID_PARAM_REF],
+          requestBody: { required: true, content: { "application/json": { schema: {
+            type: "object", required: ["code", "action"], properties: {
+              code: { type: "string", pattern: "^[A-Za-z0-9_-]{43}$" }, action: { type: "string", enum: ["inspect", "approve"] },
+            },
+          } } } },
+          responses: { "200": jsonResponse("Verified identity or return URL", "#/components/schemas/GenericJsonObject"), "400": ERROR_RESPONSE, "401": ERROR_RESPONSE, "503": ERROR_RESPONSE },
+        },
+      },
       "/api/security/client-policy": {
         post: {
           operationId: "manageClientSecurityPolicy",

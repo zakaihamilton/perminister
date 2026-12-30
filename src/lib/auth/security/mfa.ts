@@ -10,6 +10,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { assertOpaqueId } from "../domain";
+import { normalizeOAuthUri } from "../oauth-uris";
 import { authMutationQueue } from "../mutation-queue";
 import { store } from "../service/persistence";
 
@@ -19,6 +20,9 @@ export interface ClientSecurityPolicy {
   sensitiveActions: string[];
   freshSeconds: number;
   onboarding: "manual" | "integration";
+  invitationApiEnabled?: boolean;
+  invitationCallbackUri?: string;
+  invitationVerificationUri?: string;
 }
 
 export const DEFAULT_SECURITY_POLICY: ClientSecurityPolicy = {
@@ -44,13 +48,35 @@ export function parseSecurityPolicy(value: unknown): ClientSecurityPolicy {
     Number(policy.freshSeconds) < 60 ||
     Number(policy.freshSeconds) > 3600 ||
     (policy.onboarding !== "manual" && policy.onboarding !== "integration")
+    || (policy.invitationApiEnabled !== undefined && typeof policy.invitationApiEnabled !== "boolean")
+    || (policy.invitationCallbackUri !== undefined && typeof policy.invitationCallbackUri !== "string")
+    || (policy.invitationVerificationUri !== undefined && typeof policy.invitationVerificationUri !== "string")
   ) throw new Error("Invalid security policy.");
+  let invitationCallbackUri: string | undefined;
+  let invitationVerificationUri: string | undefined;
+  if (typeof policy.invitationCallbackUri === "string" && policy.invitationCallbackUri) {
+    invitationCallbackUri = normalizeOAuthUri(policy.invitationCallbackUri, "invitation callback URI");
+    const url = new URL(invitationCallbackUri);
+    if (url.search || (process.env.NODE_ENV === "production" && url.protocol !== "https:") || !policy.invitationApiEnabled) {
+      throw new Error("Enable invitations and use a callback URI without a query.");
+    }
+  }
+  if (typeof policy.invitationVerificationUri === "string" && policy.invitationVerificationUri) {
+    invitationVerificationUri = normalizeOAuthUri(policy.invitationVerificationUri, "invitation verification URI");
+    const url = new URL(invitationVerificationUri);
+    if (url.search || (process.env.NODE_ENV === "production" && url.protocol !== "https:") || !policy.invitationApiEnabled) {
+      throw new Error("Enable invitations and use a verification URI without a query.");
+    }
+  }
   return {
     requireMfa: policy.requireMfa,
     ...(policy.selectAccountOnSignIn !== undefined ? { selectAccountOnSignIn: policy.selectAccountOnSignIn } : {}),
     sensitiveActions: [...new Set(policy.sensitiveActions as string[])],
     freshSeconds: Number(policy.freshSeconds),
     onboarding: policy.onboarding,
+    ...(policy.invitationApiEnabled !== undefined ? { invitationApiEnabled: policy.invitationApiEnabled as boolean } : {}),
+    ...(invitationCallbackUri ? { invitationCallbackUri } : {}),
+    ...(invitationVerificationUri ? { invitationVerificationUri } : {}),
   };
 }
 
