@@ -55,6 +55,7 @@ export async function createConsumerAuthorizationCode(
   resource: string | null = null,
   consumerClientId: string = oauthClientId,
   mfaVerifiedAt: string | null = null,
+  authenticatedAt?: string,
 ): Promise<string> {
   assertOpaqueId(consumerClientId);
   assertOpaqueId(oauthClientId);
@@ -162,6 +163,7 @@ export async function createConsumerAuthorizationCode(
         : {}),
       subjectId,
       authVersion: subject.authVersion,
+      ...(authenticatedAt ? { authenticatedAt } : {}),
       productSessionVersion: productState.sessionVersion,
       ...(mfaVerifiedAt ? { mfaVerifiedAt } : {}),
       codeDigestHex: hashHex(code),
@@ -375,6 +377,7 @@ export async function exchangeConsumerAuthorizationCode(
           }
         : undefined,
       codeRecord.mfaVerifiedAt,
+      codeRecord.authenticatedAt,
     );
     return {
       ...created,

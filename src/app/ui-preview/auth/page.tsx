@@ -89,13 +89,14 @@ export default async function AuthPreview({
         ) : query.state === "accounts" ? (
           <AuthorizationView
             authorization={{ ...consumerAuthorization, resource: null }}
-            error="" accountSelection signedInAs="alex@example.test"
+            error="" accountSelection signedInAs="alex@example.test" selectedSubjectId="preview-subject"
           />
         ) : consent ? (
           <AuthorizationView
             authorization={consumerAuthorization}
             error=""
             signedInAs="alex@example.test"
+            selectedSubjectId="preview-subject"
           />
         ) : (
           <main className="page-shell auth-page-shell">

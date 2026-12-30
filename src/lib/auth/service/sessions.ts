@@ -73,6 +73,7 @@ function hasSessionExpired(record: SessionRecord, now: number): boolean {
 
 export async function createSession(
   subjectId: SubjectId,
+  authenticatedAt: string | null | undefined = undefined,
 ): Promise<{ session: SessionRecord; token: string }> {
   return withRequestPerformanceSpan("auth.session.create", () =>
     authMutationQueue.run(async () => {
@@ -93,6 +94,7 @@ export async function createSession(
         subjectId,
         verifierDigestHex: hashHex(token),
         authVersion: subject.authVersion,
+        ...(authenticatedAt !== null ? { authenticatedAt: authenticatedAt ?? now.toISOString() } : {}),
         createdAt: now.toISOString(),
         lastActivityAt: now.toISOString(),
         expiresAt: new Date(now.getTime() + SESSION_LIFETIME_MS).toISOString(),
@@ -167,6 +169,7 @@ export async function createConsumerSessionUnlocked(
     scope: string;
   },
   mfaVerifiedAt?: string,
+  authenticatedAt?: string,
 ): Promise<{ session: SessionRecord; token: string }> {
   const subjectId = subject.subjectId;
   const client = await loadRecord("consumer-client", clientId);
@@ -192,6 +195,7 @@ export async function createConsumerSessionUnlocked(
     subjectId,
     verifierDigestHex: hashHex(token),
     authVersion: subject.authVersion,
+    ...(authenticatedAt ? { authenticatedAt } : {}),
     applicationClientId: clientId,
     ...(oauthBinding?.oauthClientId ? { oauthClientId: oauthBinding.oauthClientId } : {}),
     productId,

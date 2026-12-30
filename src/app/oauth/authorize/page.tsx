@@ -82,6 +82,7 @@ export default async function ConsumerAuthorizationPage({
         <AuthorizationView
           authorization={authorization}
           error=""
+          selectedSubjectId={current.subject.subjectId}
           signedInAs={current.subject.primaryEmail ?? "your account"}
         />
       );
@@ -94,7 +95,7 @@ export default async function ConsumerAuthorizationPage({
           signedInAs={current.subject.primaryEmail ?? "your account"} />
       );
     }
-    await completeConsumerAuthorization(current.subject.subjectId, authorization, current.session.sessionId);
+    await completeConsumerAuthorization(current.subject.subjectId, authorization, current.session.sessionId, current.session.authenticatedAt);
   }
 
   if (authorization && client && error === "unavailable" && !current) {

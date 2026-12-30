@@ -17,6 +17,7 @@ on:
       - src/app/auth/oidc/callback/**
       - src/app/layout.tsx
       - src/app/login/submit/**
+      - src/app/login/continue/**
       - src/app/logout/submit/**
       - src/app/oauth/authorize/action.ts
       - src/app/oauth/authorize/page.tsx

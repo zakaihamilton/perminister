@@ -12,6 +12,7 @@ import { federatedOidcLoginConfigured, federatedOidcLoginLabel } from "@/lib/aut
 
 const errorText: Record<string, string> = {
   credentials: "Email or password is incorrect.",
+  fresh_login: "The identity provider did not verify a recent sign-in. Use your Perminister password or sign in again with your provider.",
   throttled: "Too many sign-in requests. Please wait a while and try again.",
   request: "Your sign-in request could not be verified. Reload the page and try again.",
   unavailable: "Sign-in is unavailable right now. Check the storage configuration and try again.",
@@ -81,11 +82,13 @@ export default async function LoginPage({ searchParams }: AuthPageProps) {
           }
         />
         {selectAccount && authorization && current ? (
-          <p className="auth-account-context">
-            <a href={postLoginDestination(next, "")}>
+          <form action="/login/continue" method="post" className="auth-account-context">
+            <input type="hidden" name="next" value={next ?? ""} />
+            <input type="hidden" name="expected_subject_id" value={current.subject.subjectId} />
+            <button className="button button-secondary" type="submit">
               Continue as {current.subject.primaryEmail ?? "your current account"}
-            </a>
-          </p>
+            </button>
+          </form>
         ) : null}
         <form action="/login/submit" method="post" className="auth-form">
           {next ? <input type="hidden" name="next" value={next} /> : null}

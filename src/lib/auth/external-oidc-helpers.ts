@@ -16,6 +16,7 @@ export type BaseExternalOidcLoginState = {
   redirectUri: string;
   next: string | null;
   invitationToken: string;
+  startedAt?: number;
 };
 
 export type ExternalOidcIdentity = {
@@ -24,7 +25,21 @@ export type ExternalOidcIdentity = {
   email_verified: true;
   given_name?: string;
   family_name?: string;
+  authenticatedAt?: string;
 };
+
+export class ExternalFreshAuthenticationRequiredError extends Error {}
+
+export function requestsFreshLogin(next: string | null): boolean {
+  return Boolean(next && new URL(next, "https://perminister.invalid").searchParams.get("prompt") === "login");
+}
+
+export function freshLoginErrorRedirect(request: Request, next: string | null): Response {
+  const query = new URLSearchParams({ error: "fresh_login" });
+  const safeNext = safeConsumerAuthorizationReturnTo(next ?? "");
+  if (safeNext) query.set("next", safeNext);
+  return publicRedirectResponse(request, `/login?${query}`);
+}
 
 export function configuredPublicOrigin(request: Request): string | null {
   const configured = process.env.PERMINISTER_PUBLIC_ORIGIN?.trim();
@@ -88,6 +103,8 @@ export function createExternalOidcAuthorizationUrl(input: {
   nonce: string;
   codeVerifier: string;
   prompt?: string;
+  maxAge?: number;
+  requireAuthTime?: boolean;
 }): string {
   const codeChallenge = createHash("sha256").update(input.codeVerifier).digest("base64url");
   const authorizationUrl = new URL(input.authorizationEndpoint);
@@ -101,6 +118,8 @@ export function createExternalOidcAuthorizationUrl(input: {
     code_challenge: codeChallenge,
     code_challenge_method: "S256",
     ...(input.prompt ? { prompt: input.prompt } : {}),
+    ...(input.maxAge !== undefined ? { max_age: String(input.maxAge) } : {}),
+    ...(input.requireAuthTime ? { claims: JSON.stringify({ id_token: { auth_time: { essential: true } } }) } : {}),
   }).toString();
   return authorizationUrl.toString();
 }
@@ -148,6 +167,8 @@ export function parseExternalOidcLoginState(
       next:
         typeof state.next === "string" ? safeConsumerAuthorizationReturnTo(state.next) : null,
       invitationToken: state.invitationToken,
+      ...(typeof state.startedAt === "number" && Number.isSafeInteger(state.startedAt)
+        ? { startedAt: state.startedAt } : {}),
       raw: state,
     };
   } catch {
@@ -160,6 +181,7 @@ export function extractVerifiedOidcIdentity(
   expectedNonce: string,
   expectedClientId: string,
   missingEmailMessage: string,
+  freshness?: { startedAt: number | null },
 ): ExternalOidcIdentity {
   if (
     payload.nonce !== expectedNonce ||
@@ -171,10 +193,19 @@ export function extractVerifiedOidcIdentity(
   ) {
     throw new Error(missingEmailMessage);
   }
+  const now = Math.floor(Date.now() / 1000);
+  const authTime = typeof payload.auth_time === "number" && Number.isSafeInteger(payload.auth_time) &&
+    payload.auth_time > 0 && payload.auth_time <= now + 5 ? payload.auth_time : null;
+  if (freshness && (freshness.startedAt === null || freshness.startedAt > now + 5 ||
+    freshness.startedAt < now - 600 || authTime === null || authTime < freshness.startedAt - 5 ||
+    authTime < now - 60)) {
+    throw new ExternalFreshAuthenticationRequiredError("A fresh sign-in is required.");
+  }
   return {
     sub: payload.sub,
     email: payload.email,
     email_verified: true,
+    ...(authTime !== null ? { authenticatedAt: new Date(authTime * 1000).toISOString() } : {}),
     ...(typeof payload.given_name === "string" ? { given_name: payload.given_name } : {}),
     ...(typeof payload.family_name === "string" ? { family_name: payload.family_name } : {}),
   };
@@ -184,9 +215,10 @@ export async function completeExternalOidcSignIn(input: {
   request: Request;
   loginState: BaseExternalOidcLoginState;
   signIn: () => Promise<{ subjectId: SubjectId }>;
+  authenticatedAt?: string;
 }): Promise<Response> {
   const subject = await input.signIn();
-  const session = await createSession(subject.subjectId);
+  const session = await createSession(subject.subjectId, input.authenticatedAt ?? null);
   await setSessionCookie(session.token);
   return publicRedirectResponse(
     input.request,

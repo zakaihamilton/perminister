@@ -30,7 +30,7 @@ describe("account selection at login", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.authPageContext.mockResolvedValue({ params: {}, next, client: null, authorization: { clientId: "example" } });
-    mocks.getCurrentSession.mockResolvedValue({ subject: { primaryEmail: "alex@example.test" } });
+    mocks.getCurrentSession.mockResolvedValue({ subject: { subjectId: "account-1", primaryEmail: "alex@example.test" } });
   });
 
   it("offers the current account and a sign-in form when selection is requested", async () => {
@@ -38,7 +38,8 @@ describe("account selection at login", () => {
     expect(html).toContain("Choose an account");
     expect(html).toContain("Continue as alex@example.test");
     expect(html).toContain('action="/login/submit"');
-    expect(html).toContain('href="/oauth/authorize?client_id=example"');
+    expect(html).toContain('action="/login/continue"');
+    expect(html).toContain('name="expected_subject_id" value="account-1"');
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
 

@@ -18,6 +18,7 @@ export async function completeConsumerAuthorization(
   subjectId: SubjectId,
   authorization: ConsumerAuthorizationRequest,
   browserSessionId: string,
+  authenticatedAt?: string,
 ): Promise<never> {
   const policy = await getClientSecurityPolicy(authorization.consumerClientId);
   const proof = await getMfaProof(browserSessionId, authorization.consumerClientId);
@@ -38,6 +39,7 @@ export async function completeConsumerAuthorization(
           authorization.resource,
           authorization.consumerClientId,
           proof,
+          ...(authenticatedAt ? [authenticatedAt] as const : []),
         )
       : await createConsumerAuthorizationCode(
           subjectId,
@@ -49,6 +51,7 @@ export async function completeConsumerAuthorization(
           null,
           authorization.consumerClientId,
           proof,
+          ...(authenticatedAt ? [authenticatedAt] as const : []),
         );
   } catch (error) {
     if (error instanceof ConsumerProductAccessDeniedError) {

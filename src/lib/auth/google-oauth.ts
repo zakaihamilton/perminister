@@ -13,9 +13,12 @@ import {
   completeExternalOidcSignIn,
   createExternalOidcAuthorizationUrl,
   extractVerifiedOidcIdentity,
+  ExternalFreshAuthenticationRequiredError,
+  freshLoginErrorRedirect,
   parseExternalOidcLoginState,
   readExternalOidcLoginRequest,
   readSingleQueryParam,
+  requestsFreshLogin,
 } from "./external-oidc-helpers";
 import { NO_STORE_HEADERS, publicRedirectResponse } from "./http";
 import {
@@ -37,6 +40,7 @@ type GoogleLoginState = {
   redirectUri: string;
   next: string | null;
   invitationToken: string;
+  startedAt?: number;
 };
 
 type GoogleTokenResponse = {
@@ -49,6 +53,7 @@ type GoogleIdentityClaims = {
   email_verified: true;
   given_name?: string;
   family_name?: string;
+  authenticatedAt?: string;
 };
 
 function googleStateCookieName(): string {
@@ -67,6 +72,7 @@ function parseGoogleLoginState(value: string | undefined): GoogleLoginState | nu
     redirectUri: parsed.redirectUri,
     next: parsed.next,
     invitationToken: parsed.invitationToken,
+    startedAt: parsed.startedAt,
   };
 }
 
@@ -93,6 +99,7 @@ export async function handleGoogleLoginStart(request: Request): Promise<Response
     redirectUri,
     next,
     invitationToken,
+    startedAt: Math.floor(Date.now() / 1000),
   };
   const cookieValue = Buffer.from(JSON.stringify(storedState)).toString("base64url");
   if (cookieValue.length > 4_000) {
@@ -115,6 +122,7 @@ export async function handleGoogleLoginStart(request: Request): Promise<Response
     state,
     nonce,
     prompt: "select_account",
+    requireAuthTime: requestsFreshLogin(next),
     codeVerifier,
   });
 
@@ -168,6 +176,7 @@ async function exchangeGoogleCode(
     state.nonce,
     clientId,
     "Google did not return a verified email address.",
+    requestsFreshLogin(state.next) ? { startedAt: state.startedAt ?? null } : undefined,
   );
 }
 
@@ -214,6 +223,7 @@ export async function handleGoogleLoginCallback(request: Request): Promise<Respo
     return await completeExternalOidcSignIn({
       request,
       loginState,
+      authenticatedAt: identity.authenticatedAt,
       signIn: () =>
         signInWithGoogle({
           providerSubject: identity.sub,
@@ -225,6 +235,9 @@ export async function handleGoogleLoginCallback(request: Request): Promise<Respo
         }),
     });
   } catch (error) {
+    if (error instanceof ExternalFreshAuthenticationRequiredError) {
+      return freshLoginErrorRedirect(request, loginState.next);
+    }
     if (error instanceof ExternalIdentitySignupPausedError) {
       return googleConsumerErrorRedirect(request, consumer, "google_signup_paused");
     }

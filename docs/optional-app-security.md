@@ -47,6 +47,14 @@ validation. The user verifies and the resulting token carries the verification t
 token for the action. Add `prompt=login` if a new primary sign-in is also required. The app must
 still check authorization for every action.
 
+For external sign-in, Perminister requires a verified provider `auth_time` within 60 seconds and
+after the sign-in request, allowing five seconds of clock skew. Generic OIDC providers receive
+`prompt=login` and `max_age=0`. Google does not support forcing account reauthentication through
+this flow. Enable the `auth_time` claim for the Google OAuth application to allow recent Google
+sign-ins to satisfy the check. If the claim is missing or stale, use a Perminister password.
+ID tokens report the verified primary authentication time when known. Sessions with an unknown
+primary authentication time omit `auth_time`.
+
 OIDC ID tokens issued after verification include `acr`, `amr`, and the Unix timestamp
 `mfa_verified_at`. Use the timestamp and server-side authorization checks to evaluate freshness.
 
@@ -89,9 +97,9 @@ sessions, configure and request `company:register` for POST and `company:read` f
   include `pending`, `approved`, `rejected`, or `setup_required`.
 
 External IDs are unique per client and repeated requests return the existing binding to authorized
-owners or administrators. Company requests still require platform approval and product installation
-before use. An organization creation failure after the primary write but before binding may leave
-a pending request to review manually. Existing invitations remain the way to add employees;
+owners or administrators. Interrupted requests can be retried with the same external ID, name, and
+account to complete the original organization and binding. Company requests still require platform
+approval and product installation before use. Existing invitations remain the way to add employees;
 acceptance updates membership automatically and the integration can check company membership with
 GET. Add `company:register` to sensitive actions to require fresh verification for registration.
 The client must already allow the user to sign in.

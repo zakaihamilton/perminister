@@ -252,6 +252,7 @@ export function signOidcIdToken(input: {
   nonce: string;
   scopes: readonly string[];
   mfaVerifiedAt?: string;
+  authenticatedAt?: string;
   subject: {
     subjectId: string;
     primaryEmail: string | null;
@@ -269,9 +270,11 @@ export function signOidcIdToken(input: {
     aud: input.clientId,
     iat: now,
     exp: now + 300,
-    auth_time: now,
     nonce: input.nonce,
   };
+  if (input.authenticatedAt && Number.isFinite(Date.parse(input.authenticatedAt))) {
+    payload.auth_time = Math.floor(Date.parse(input.authenticatedAt) / 1000);
+  }
   if (input.mfaVerifiedAt) {
     payload.acr = "urn:perminister:mfa";
     payload.amr = ["mfa", "otp"];

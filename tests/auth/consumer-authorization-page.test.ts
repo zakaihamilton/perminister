@@ -96,6 +96,18 @@ describe("consumer authorization page", () => {
     );
   });
 
+  it("passes the original primary authentication time into the authorization code", async () => {
+    const authenticatedAt = "2025-01-01T12:00:00.000Z";
+    mocks.getCurrentSession.mockResolvedValue({ subject: { subjectId }, session: {
+      sessionId: "browser-session", authenticatedAt,
+    } });
+    await expect(ConsumerAuthorizationPage({ searchParams: Promise.resolve(request()) })).rejects.toThrow(/^redirect:/);
+    expect(mocks.createConsumerAuthorizationCode).toHaveBeenCalledWith(
+      subjectId, clientId, challenge, nonce, redirectUri, "openid profile email perminister_api",
+      null, clientId, null, authenticatedAt,
+    );
+  });
+
   it("sends an unauthenticated request through Perminister login first", async () => {
     mocks.getCurrentSession.mockResolvedValue(null);
 
@@ -126,6 +138,17 @@ describe("consumer authorization page", () => {
     mocks.getClientSecurityPolicy.mockResolvedValue({ selectAccountOnSignIn: true });
     const result = await ConsumerAuthorizationPage({ searchParams: Promise.resolve(request()) });
     expect(result).toMatchObject({ props: { accountSelection: true, selectedSubjectId: subjectId } });
+    expect(mocks.createConsumerAuthorizationCode).not.toHaveBeenCalled();
+  });
+
+  it("binds resource consent to the account displayed", async () => {
+    const resource = "https://api.example.test/mcp";
+    const profile = { ...client, resourceUris: [resource], oauthScopes: ["company:read"] };
+    mocks.getOAuthAuthorizationClient.mockResolvedValue(oauthAuthorizationClient(profile));
+    const result = await ConsumerAuthorizationPage({ searchParams: Promise.resolve({
+      ...request(), resource, scope: "openid company:read",
+    }) });
+    expect(result).toMatchObject({ props: { selectedSubjectId: subjectId, signedInAs: "your account" } });
     expect(mocks.createConsumerAuthorizationCode).not.toHaveBeenCalled();
   });
 

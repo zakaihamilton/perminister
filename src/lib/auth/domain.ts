@@ -406,6 +406,8 @@ export interface SessionRecord {
   /** Digest of the browser-held random session secret. */
   verifierDigestHex: string;
   authVersion: number;
+  /** Time of the primary authentication, when the provider supplied a verified time. */
+  authenticatedAt?: string;
   /** Present when this session was created for a consumer application. */
   applicationClientId?: string;
   /** OAuth client identity when a public client was dynamically registered. */
@@ -436,6 +438,7 @@ export interface ConsumerAuthorizationCodeRecord {
   oauthClientId?: ConsumerClientId;
   subjectId: SubjectId;
   authVersion: number;
+  authenticatedAt?: string;
   productSessionVersion: number;
   mfaVerifiedAt?: string;
   /** Digest of the one-time authorization code; the code itself is never persisted. */

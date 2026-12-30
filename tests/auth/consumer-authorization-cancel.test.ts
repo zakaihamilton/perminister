@@ -121,7 +121,9 @@ describe("consumer authorization cancellation", () => {
     });
     mocks.createConsumerAuthorizationCode.mockResolvedValue("code-value");
 
-    await expect(approveConsumerAuthorizationAction(legacyAuthorizationForm())).rejects.toThrow(
+    const form = legacyAuthorizationForm();
+    form.set("expected_subject_id", "22222222-2222-4222-8222-222222222222");
+    await expect(approveConsumerAuthorizationAction(form)).rejects.toThrow(
       `redirect:https://visitoring.example/auth/perminister/callback?code=code-value&state=${state}`,
     );
     expect(mocks.createConsumerAuthorizationCode).toHaveBeenCalledWith(

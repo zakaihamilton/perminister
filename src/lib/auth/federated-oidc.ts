@@ -11,9 +11,12 @@ import {
   completeExternalOidcSignIn,
   createExternalOidcAuthorizationUrl,
   extractVerifiedOidcIdentity,
+  ExternalFreshAuthenticationRequiredError,
+  freshLoginErrorRedirect,
   parseExternalOidcLoginState,
   readExternalOidcLoginRequest,
   readSingleQueryParam,
+  requestsFreshLogin,
 } from "./external-oidc-helpers";
 import { NO_STORE_HEADERS, publicRedirectResponse } from "./http";
 
@@ -42,6 +45,7 @@ type OidcLoginState = {
   providerKey: string;
   next: string | null;
   invitationToken: string;
+  startedAt?: number;
 };
 
 type OidcIdentityClaims = {
@@ -50,6 +54,7 @@ type OidcIdentityClaims = {
   email_verified: true;
   given_name?: string;
   family_name?: string;
+  authenticatedAt?: string;
 };
 
 function oidcStateCookieName(): string {
@@ -162,6 +167,7 @@ function parseLoginState(value: string | undefined): OidcLoginState | null {
     providerKey,
     next: parsed.next,
     invitationToken: parsed.invitationToken,
+    startedAt: parsed.startedAt,
   };
 }
 
@@ -187,6 +193,7 @@ export async function handleFederatedOidcLoginStart(request: Request): Promise<R
       providerKey: configuration.providerKey,
       next,
       invitationToken,
+      startedAt: Math.floor(Date.now() / 1000),
     };
     const cookieValue = Buffer.from(JSON.stringify(storedState)).toString("base64url");
     if (cookieValue.length > 4_000) {
@@ -207,9 +214,10 @@ export async function handleFederatedOidcLoginStart(request: Request): Promise<R
       state,
       nonce,
       codeVerifier,
-      ...(next && new URL(next, "https://perminister.invalid").searchParams.get("prompt") === "select_account"
-        ? { prompt: "select_account" }
-        : {}),
+      ...(requestsFreshLogin(next)
+        ? { prompt: "login", maxAge: 0 }
+        : next && new URL(next, "https://perminister.invalid").searchParams.get("prompt") === "select_account"
+          ? { prompt: "select_account" } : {}),
     });
     return new Response(null, {
       status: 303,
@@ -277,6 +285,7 @@ async function exchangeAuthorizationCode(
     state.nonce,
     configuration.clientId,
     "The identity provider did not return a verified email address.",
+    requestsFreshLogin(state.next) ? { startedAt: state.startedAt ?? null } : undefined,
   );
 }
 
@@ -314,6 +323,7 @@ export async function handleFederatedOidcLoginCallback(request: Request): Promis
     return await completeExternalOidcSignIn({
       request,
       loginState,
+      authenticatedAt: identity.authenticatedAt,
       signIn: () =>
         signInWithExternalIdentity({
           provider: configuration.providerKey,
@@ -325,6 +335,9 @@ export async function handleFederatedOidcLoginCallback(request: Request): Promis
         }),
     });
   } catch (error) {
+    if (error instanceof ExternalFreshAuthenticationRequiredError) {
+      return freshLoginErrorRedirect(request, loginState.next);
+    }
     if (error instanceof FederatedAccountLinkRequiredError) {
       return publicRedirectResponse(request, "/login?error=oidc_link_required");
     }

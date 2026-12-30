@@ -1,15 +1,16 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
-import { assertOpaqueId, type SubjectId } from "../domain";
+import { assertOpaqueId, newOrganizationId, type OrganizationId, type SubjectId } from "../domain";
 import { authMutationQueue } from "../mutation-queue";
 import { getClientSecurityPolicy, isFreshMfa } from "../security/mfa";
 import type { AuthenticatedSession } from "./sessions";
-import { createOrganizationUnlocked } from "./organizations";
-import { organizationApprovalStatus, requireVerifiedActiveSubject } from "./validators";
+import { assertCanRequestOrganizationUnlocked, createOrganizationUnlocked } from "./organizations";
+import { organizationApprovalStatus, organizationName, requireVerifiedActiveSubject } from "./validators";
 import { loadApprovedOrganizationUnlocked, loadRecord, loadSubjectUnlocked, requireOrganizationRoleUnlocked, store } from "./persistence";
 
 type Bindings = Record<string, string>;
+type CompanyReservation = { organizationId: OrganizationId; subjectId: SubjectId; name: string };
 
 function bindingPath(clientId: string): string {
   assertOpaqueId(clientId);
@@ -22,6 +23,11 @@ function validExternalId(externalId: string): boolean {
 
 function bindingKey(externalId: string): string {
   return createHash("sha256").update(externalId).digest("hex");
+}
+
+function reservationPath(clientId: string, key: string): string {
+  assertOpaqueId(clientId);
+  return `companies/pending-${clientId}-${key}.json`;
 }
 
 async function bindings(clientId: string): Promise<Bindings> {
@@ -53,9 +59,25 @@ export async function requestClientCompany(
         (membership.role !== "owner" && membership.role !== "admin")) throw new Error("Company unavailable.");
       return { organizationId: organization.record.organizationId, externalId, status: organizationApprovalStatus(organization.record) };
     }
-    const organization = await createOrganizationUnlocked(current.subject.subjectId, name);
+    const subjectId = current.subject.subjectId;
+    const normalizedName = organizationName(name);
+    const path = reservationPath(clientId, key);
+    let reservation = await store().readSecurityState<CompanyReservation>(path);
+    if (reservation) {
+      assertOpaqueId(reservation.organizationId);
+      if (reservation.subjectId !== subjectId || reservation.name !== normalizedName) {
+        throw new Error("Company identifier conflict.");
+      }
+    } else {
+      await assertCanRequestOrganizationUnlocked(subjectId, normalizedName);
+      reservation = { organizationId: newOrganizationId(), subjectId, name: normalizedName };
+      // Reserve the ID first so a retry can complete any interrupted writes.
+      await store().writeSecurityState(path, reservation);
+    }
+    const organization = await createOrganizationUnlocked(subjectId, reservation.name, reservation.organizationId);
     await store().writeSecurityState(bindingPath(clientId), { ...entries, [key]: organization.organizationId });
-    return { organizationId: organization.organizationId, externalId, status: "pending" as const };
+    await store().deleteSecurityState(path).catch(() => { /* The binding is already committed. */ });
+    return { organizationId: organization.organizationId, externalId, status: organizationApprovalStatus(organization) };
   });
 }
 
@@ -76,7 +98,9 @@ export async function registerClientCompany(
     if (!organization || !product || product.archivedAt) throw new Error("Company is unavailable.");
     const entries = await bindings(clientId);
     const key = bindingKey(externalId);
+    const reservation = await store().readSecurityState<CompanyReservation>(reservationPath(clientId, key));
     if ((entries[key] && entries[key] !== organizationId) ||
+      (reservation && reservation.organizationId !== organizationId) ||
       Object.entries(entries).some(([other, id]) => other !== key && id === organizationId)) {
       throw new Error("Company identifier conflict.");
     }

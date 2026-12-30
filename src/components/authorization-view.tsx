@@ -8,7 +8,7 @@ type AuthorizationViewProps =
       authorization: ConsumerAuthorizationRequest;
       signedInAs: string;
       accountSelection?: boolean;
-      selectedSubjectId?: string;
+      selectedSubjectId: string;
     }
   | {
       error: string;
@@ -87,9 +87,7 @@ export function AuthorizationView({
                     <div className="consumer-client-edit-actions">
                       <form action="/actions/approveConsumerAuthorizationAction" method="post">
                         {requestFields()}
-                        {selectedSubjectId ? (
-                          <input name="expected_subject_id" type="hidden" value={selectedSubjectId} />
-                        ) : null}
+                        <input name="expected_subject_id" type="hidden" value={selectedSubjectId} />
                         <button className="button button-primary" type="submit">
                           Continue as {signedInAs}
                         </button>
@@ -138,6 +136,7 @@ export function AuthorizationView({
                       </form>
                       <form action="/actions/approveConsumerAuthorizationAction" method="post">
                         {requestFields()}
+                        <input name="expected_subject_id" type="hidden" value={selectedSubjectId} />
                         <button className="button button-primary" type="submit">
                           Allow access
                         </button>
