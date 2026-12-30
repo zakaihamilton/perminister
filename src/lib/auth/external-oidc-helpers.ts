@@ -1,6 +1,7 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { cookies } from "next/headers";
 import { safeConsumerAuthorizationReturnTo } from "./consumer-sso";
 import type { SubjectId } from "./domain";
 import { publicRedirectResponse } from "./http";
@@ -29,6 +30,37 @@ export type ExternalOidcIdentity = {
 };
 
 export class ExternalFreshAuthenticationRequiredError extends Error {}
+
+export function createExternalOidcLoginState(input: {
+  redirectUri: string;
+  next: string | null;
+  invitationToken: string;
+  providerKey?: string;
+}): BaseExternalOidcLoginState & { providerKey?: string } {
+  return {
+    ...input,
+    state: randomBytes(32).toString("base64url"),
+    nonce: randomBytes(32).toString("base64url"),
+    codeVerifier: randomBytes(32).toString("base64url"),
+    startedAt: Math.floor(Date.now() / 1000),
+  };
+}
+
+export async function writeExternalOidcLoginStateCookie(
+  name: string,
+  state: BaseExternalOidcLoginState,
+): Promise<boolean> {
+  const value = Buffer.from(JSON.stringify(state)).toString("base64url");
+  if (value.length > 4_000) return false;
+  (await cookies()).set(name, value, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 10 * 60,
+  });
+  return true;
+}
 
 export function requestsFreshLogin(next: string | null): boolean {
   return Boolean(next && new URL(next, "https://perminister.invalid").searchParams.get("prompt") === "login");

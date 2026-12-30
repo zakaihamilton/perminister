@@ -1,6 +1,5 @@
 import "server-only";
 
-import { randomBytes } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { GOOGLE_LOGIN_CALLBACK_PATH } from "./consumer-sso";
@@ -11,6 +10,7 @@ import {
 } from "./google-consumer-return";
 import {
   completeExternalOidcSignIn,
+  createExternalOidcLoginState,
   createExternalOidcAuthorizationUrl,
   extractVerifiedOidcIdentity,
   ExternalFreshAuthenticationRequiredError,
@@ -19,6 +19,7 @@ import {
   readExternalOidcLoginRequest,
   readSingleQueryParam,
   requestsFreshLogin,
+  writeExternalOidcLoginStateCookie,
 } from "./external-oidc-helpers";
 import { NO_STORE_HEADERS, publicRedirectResponse } from "./http";
 import {
@@ -31,7 +32,6 @@ export const GOOGLE_CALLBACK_PATH = GOOGLE_LOGIN_CALLBACK_PATH;
 const GOOGLE_AUTHORIZATION_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 const GOOGLE_JWKS = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"));
-const GOOGLE_STATE_COOKIE_MAX_AGE_SECONDS = 10 * 60;
 
 type GoogleLoginState = {
   state: string;
@@ -88,32 +88,16 @@ export async function handleGoogleLoginStart(request: Request): Promise<Response
   }
   const { origin, next, invitationToken } = loginRequest;
 
-  const state = randomBytes(32).toString("base64url");
-  const nonce = randomBytes(32).toString("base64url");
-  const codeVerifier = randomBytes(32).toString("base64url");
   const redirectUri = new URL(GOOGLE_CALLBACK_PATH, origin).toString();
-  const storedState: GoogleLoginState = {
-    state,
-    nonce,
-    codeVerifier,
+  const storedState = createExternalOidcLoginState({
     redirectUri,
     next,
     invitationToken,
-    startedAt: Math.floor(Date.now() / 1000),
-  };
-  const cookieValue = Buffer.from(JSON.stringify(storedState)).toString("base64url");
-  if (cookieValue.length > 4_000) {
+  });
+  if (!(await writeExternalOidcLoginStateCookie(googleStateCookieName(), storedState))) {
     return publicRedirectResponse(request, "/login?error=google_request");
   }
-
-  const cookieStore = await cookies();
-  cookieStore.set(googleStateCookieName(), cookieValue, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: GOOGLE_STATE_COOKIE_MAX_AGE_SECONDS,
-  });
+  const { state, nonce, codeVerifier } = storedState;
 
   const authorizationUrl = createExternalOidcAuthorizationUrl({
     authorizationEndpoint: GOOGLE_AUTHORIZATION_ENDPOINT,
