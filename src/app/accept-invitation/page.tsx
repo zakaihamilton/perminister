@@ -19,7 +19,7 @@ export default async function AcceptInvitationPage({
 }) {
   const [current, query] = await Promise.all([getCurrentSession(), searchParams]);
   const token = query.token ?? "";
-  const hasToken = /^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/i.test(token);
+  const hasToken = /^(?:[0-9a-f-]{36}|iv)\.[A-Za-z0-9_-]{43}$/i.test(token);
   if (current && hasToken) {
     const requirement = await getInvitationVerification(current.subject.subjectId, token);
     if (requirement) {

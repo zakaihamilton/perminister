@@ -77,6 +77,23 @@ export function ClientSecurityPolicyForm({
               onChange={(event) => setPolicy({ ...policy, selectAccountOnSignIn: event.target.checked })} />
             Show account selection on sign-in
           </label>
+          <label className="security-mfa-field">
+            <input type="checkbox" checked={policy.invitationApiEnabled ?? false}
+              onChange={(event) => setPolicy({ ...policy, invitationApiEnabled: event.target.checked,
+                invitationCallbackUri: event.target.checked ? policy.invitationCallbackUri : undefined,
+                invitationVerificationUri: event.target.checked ? policy.invitationVerificationUri : undefined })} />
+            Enable the product invitation API
+          </label>
+          {policy.invitationApiEnabled ? <label>Invitation completion callback URI (optional)
+            <input type="url" value={policy.invitationCallbackUri ?? ""}
+              onChange={(event) => setPolicy({ ...policy, invitationCallbackUri: event.target.value || undefined })}
+              placeholder="https://app.example.com/invitations/complete" />
+          </label> : null}
+          {policy.invitationApiEnabled ? <label>API invitation verification URI (optional)
+            <input type="url" value={policy.invitationVerificationUri ?? ""}
+              onChange={(event) => setPolicy({ ...policy, invitationVerificationUri: event.target.value || undefined })}
+              placeholder="https://app.example.com/invitations/verify" />
+          </label> : null}
           <label>Actions requiring fresh verification
             <textarea value={actions} onChange={(event) => setActions(event.target.value)}
               placeholder="One action per line" />
