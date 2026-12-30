@@ -94,6 +94,15 @@ opaque app-bound access token in the product's own Secure, HttpOnly, SameSite co
 after five minutes, are bound to the client, exact callback URI, PKCE challenge, and nonce, and can
 be exchanged once. No refresh token is issued.
 
+After signing out of the product, the product can request account selection on the next
+authorization by adding `prompt=select_account` to `/oauth/authorize`. Perminister then shows the
+sign-in form even if a central session exists. The user can continue with the current account,
+enter another account, or use an
+available identity provider. The provider controls its own account selection experience. For a
+resource consent screen, users can also choose **Use a different account**. A normal authorization
+without this parameter can reuse the central session. Product logout should revoke the product
+session and clear its cookie before starting a new authorization flow with this parameter.
+
 Before issuing an authorization code, Perminister applies the client’s registration policy. Public
 clients allow any verified account to sign in. Invite-only clients require an active product-scoped
 membership in at least one approved organization for the consumer client's product. The active

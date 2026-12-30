@@ -69,7 +69,7 @@ export default async function ConsumerAuthorizationPage({
   const error = singleValue(values.error);
 
   if (authorization && client && error !== "unavailable") {
-    if (!current || authorization.prompt === "login") {
+    if (!current || authorization.prompt === "login" || authorization.prompt === "select_account") {
       const returnTo = safeConsumerAuthorizationReturnTo(
         `/oauth/authorize?${consumerAuthorizationQuery(authorization)}`,
       );

@@ -110,6 +110,16 @@ describe("consumer authorization page", () => {
     expect(mocks.createConsumerAuthorizationCode).not.toHaveBeenCalled();
   });
 
+  it("offers account selection even when a central session already exists", async () => {
+    await expect(
+      ConsumerAuthorizationPage({ searchParams: Promise.resolve(request("select_account")) }),
+    ).rejects.toThrow(/^redirect:\/login\?next=/);
+    const destination = mocks.redirect.mock.calls.at(-1)?.[0];
+    const next = new URL(destination!, "https://perminister.example").searchParams.get("next");
+    expect(new URL(next!, "https://perminister.example").searchParams.get("prompt")).toBe("select_account");
+    expect(mocks.createConsumerAuthorizationCode).not.toHaveBeenCalled();
+  });
+
   it("preserves the requested MFA level when redirecting to verification", async () => {
     const result = ConsumerAuthorizationPage({
       searchParams: Promise.resolve({ ...request(), acr_values: "urn:perminister:mfa" }),

@@ -207,6 +207,9 @@ export async function handleFederatedOidcLoginStart(request: Request): Promise<R
       state,
       nonce,
       codeVerifier,
+      ...(next && new URL(next, "https://perminister.invalid").searchParams.get("prompt") === "select_account"
+        ? { prompt: "select_account" }
+        : {}),
     });
     return new Response(null, {
       status: 303,

@@ -58,4 +58,12 @@ describe("successful Perminister login return", () => {
     expect(destination.searchParams.has("prompt")).toBe(false);
     expect(destination.searchParams.has("error")).toBe(false);
   });
+
+  it("clears the satisfied account selection prompt after sign-in", async () => {
+    const next = `/oauth/authorize?${new URLSearchParams({ prompt: "select_account", state: "opaque-state" })}`;
+    const response = await handleLoginPost(loginRequest(next));
+    const destination = new URL(response.headers.get("location") ?? "");
+    expect(destination.searchParams.has("prompt")).toBe(false);
+    expect(destination.searchParams.get("state")).toBe("opaque-state");
+  });
 });

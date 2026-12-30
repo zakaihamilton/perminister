@@ -25,7 +25,7 @@ export type ConsumerAuthorizationRequest = {
   nonce: string | null;
   scope: string | null;
   scopes: readonly string[];
-  prompt: "login" | null;
+  prompt: "login" | "select_account" | null;
   mfaRequested?: boolean;
   codeChallenge: string;
 };
@@ -119,7 +119,7 @@ export function parseConsumerAuthorizationRequest(
     challengeMethod !== "S256" ||
     !/^[A-Za-z0-9_-]{43}$/.test(state) ||
     (!legacyRequest && !oidcRequest && !resourceScopeShape) ||
-    (params.has("prompt") && prompt !== "login") ||
+    (params.has("prompt") && prompt !== "login" && prompt !== "select_account") ||
     !/^[A-Za-z0-9_-]{43}$/.test(codeChallenge) ||
     redirectUri.length > 2048
   ) {
@@ -182,7 +182,7 @@ export function parseConsumerAuthorizationRequest(
     nonce: legacyRequest || !hasNonce ? null : nonce,
     scope: legacyRequest ? null : hasScope ? scope : null,
     scopes: legacyRequest ? [] : scopeTokens,
-    prompt: params.has("prompt") ? "login" : null,
+    prompt: prompt === "login" || prompt === "select_account" ? prompt : null,
     ...(acr ? { mfaRequested: true } : {}),
     codeChallenge,
   };

@@ -1,4 +1,5 @@
 import { SiteFooter, SiteHeader } from "@/components/site-shell";
+import { consumerAuthorizationQuery } from "@/lib/auth/consumer-sso";
 import type { ConsumerAuthorizationRequest } from "@/lib/auth/consumer-sso";
 
 type AuthorizationViewProps =
@@ -70,6 +71,9 @@ export function AuthorizationView({
                 <p className="auth-account-context">
                   Signed in as <strong>{signedInAs}</strong>
                 </p>
+                <a href={`/login?${new URLSearchParams({ next: `/oauth/authorize?${consumerAuthorizationQuery({ ...authorization, prompt: "select_account" })}` })}`}>
+                  Use a different account
+                </a>
                 <h1>Allow {authorization.clientName} to access this resource?</h1>
                 <p>{authorization.resource}</p>
                 {authorization.publicClient ? (
