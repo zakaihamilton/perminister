@@ -44,6 +44,7 @@ export default async function AuthPreview({
             <a href={`/ui-preview/auth?view=${view}&state=ready&product=nanogres`}>Nanogres</a>
             <a href={`/ui-preview/auth?view=authorization&state=loading${productQuery}`}>Loading</a>
             <a href={`/ui-preview/auth?view=authorization&state=consent${productQuery}`}>Consent</a>
+            <a href={`/ui-preview/auth?view=authorization&state=accounts${productQuery}`}>Account selection</a>
             <a href={`/ui-preview/auth?view=invitation${productQuery}`}>Invitation</a>
             <a href="/ui-preview/auth?view=mfa">MFA</a>
             <a href={`/ui-preview/auth?view=${view}&state=invalid${productQuery}`}>Invalid</a>
@@ -85,6 +86,11 @@ export default async function AuthPreview({
       ) : view === "authorization" ? (
         invalid ? (
           <AuthorizationView error="" />
+        ) : query.state === "accounts" ? (
+          <AuthorizationView
+            authorization={{ ...consumerAuthorization, resource: null }}
+            error="" accountSelection signedInAs="alex@example.test"
+          />
         ) : consent ? (
           <AuthorizationView
             authorization={consumerAuthorization}

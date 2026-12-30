@@ -6,7 +6,7 @@ import { postSecurityJson } from "@/components/security-request";
 import type { ClientSecurityPolicy } from "@/lib/auth/security/mfa";
 
 const initial: ClientSecurityPolicy = {
-  requireMfa: false, sensitiveActions: [], freshSeconds: 300, onboarding: "manual",
+  requireMfa: false, selectAccountOnSignIn: false, sensitiveActions: [], freshSeconds: 300, onboarding: "manual",
 };
 
 export function ClientSecurityPolicyForm({
@@ -71,6 +71,11 @@ export function ClientSecurityPolicyForm({
             <input type="checkbox" checked={policy.requireMfa}
               onChange={(event) => setPolicy({ ...policy, requireMfa: event.target.checked })} />
             Require multifactor verification for app access
+          </label>
+          <label className="security-mfa-field">
+            <input type="checkbox" checked={policy.selectAccountOnSignIn ?? false}
+              onChange={(event) => setPolicy({ ...policy, selectAccountOnSignIn: event.target.checked })} />
+            Show account selection on sign-in
           </label>
           <label>Actions requiring fresh verification
             <textarea value={actions} onChange={(event) => setActions(event.target.value)}

@@ -9,6 +9,7 @@ import {
   safeConsumerAuthorizationReturnTo,
 } from "@/lib/auth/consumer-sso";
 import { withRequestPerformanceSpan } from "@/lib/auth/performance";
+import { getClientSecurityPolicy } from "@/lib/auth/security/mfa";
 import { getCurrentSession } from "@/lib/auth/service";
 
 function singleValue(value: string | string[] | undefined): string {
@@ -83,6 +84,14 @@ export default async function ConsumerAuthorizationPage({
           error=""
           signedInAs={current.subject.primaryEmail ?? "your account"}
         />
+      );
+    }
+    const policy = await getClientSecurityPolicy(authorization.consumerClientId);
+    if (policy.selectAccountOnSignIn) {
+      return (
+        <AuthorizationView authorization={authorization} error="" accountSelection
+          selectedSubjectId={current.subject.subjectId}
+          signedInAs={current.subject.primaryEmail ?? "your account"} />
       );
     }
     await completeConsumerAuthorization(current.subject.subjectId, authorization, current.session.sessionId);

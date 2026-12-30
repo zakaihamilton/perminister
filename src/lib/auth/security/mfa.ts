@@ -15,6 +15,7 @@ import { store } from "../service/persistence";
 
 export interface ClientSecurityPolicy {
   requireMfa: boolean;
+  selectAccountOnSignIn?: boolean;
   sensitiveActions: string[];
   freshSeconds: number;
   onboarding: "manual" | "integration";
@@ -22,6 +23,7 @@ export interface ClientSecurityPolicy {
 
 export const DEFAULT_SECURITY_POLICY: ClientSecurityPolicy = {
   requireMfa: false,
+  selectAccountOnSignIn: false,
   sensitiveActions: [],
   freshSeconds: 300,
   onboarding: "manual",
@@ -32,6 +34,7 @@ export function parseSecurityPolicy(value: unknown): ClientSecurityPolicy {
   const policy = value as Record<string, unknown>;
   if (
     typeof policy.requireMfa !== "boolean" ||
+    (policy.selectAccountOnSignIn !== undefined && typeof policy.selectAccountOnSignIn !== "boolean") ||
     !Array.isArray(policy.sensitiveActions) ||
     policy.sensitiveActions.length > 50 ||
     !policy.sensitiveActions.every(
@@ -44,6 +47,7 @@ export function parseSecurityPolicy(value: unknown): ClientSecurityPolicy {
   ) throw new Error("Invalid security policy.");
   return {
     requireMfa: policy.requireMfa,
+    ...(policy.selectAccountOnSignIn !== undefined ? { selectAccountOnSignIn: policy.selectAccountOnSignIn } : {}),
     sensitiveActions: [...new Set(policy.sensitiveActions as string[])],
     freshSeconds: Number(policy.freshSeconds),
     onboarding: policy.onboarding,

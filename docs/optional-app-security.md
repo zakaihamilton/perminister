@@ -5,6 +5,12 @@ manager saves a policy. A client's policy is managed under **Products → App cl
 Security and onboarding**. For shared products, the publisher manages the policy. Product invitation
 verification applies to the publisher's installations of that product.
 
+Enable **Show account selection on sign-in** for clients that should confirm the account on each
+authorization. Users can continue with their current Perminister account or sign in with another.
+Resource clients already see a consent screen with a link to switch accounts. The setting defaults
+to off and does not affect other clients. It also works when product logout only revokes the app
+session, since the next authorization displays the chooser even if the central SSO session remains.
+
 ## Storage and setup
 
 Security settings, MFA factors, recovery-code hashes, and company bindings use the existing

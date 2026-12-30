@@ -80,6 +80,14 @@ describe("consumer authorization cancellation", () => {
 
   afterEach(() => vi.unstubAllEnvs());
 
+  it("restarts selection if the signed-in account changed in another tab", async () => {
+    mocks.getCurrentSession.mockResolvedValue({ subject: { subjectId: "different-subject" }, session: { sessionId: "session" } });
+    const form = authorizationForm();
+    form.set("expected_subject_id", "previous-subject");
+    await expect(approveConsumerAuthorizationAction(form)).rejects.toThrow(/^redirect:\/login\?next=/);
+    expect(mocks.createConsumerAuthorizationCode).not.toHaveBeenCalled();
+  });
+
   it("returns to the exact registered callback with the original state", async () => {
     await expect(cancelConsumerAuthorizationAction(authorizationForm())).rejects.toThrow(
       `redirect:https://postparticle.example/auth/perminister/callback?error=access_denied&state=${state}`,

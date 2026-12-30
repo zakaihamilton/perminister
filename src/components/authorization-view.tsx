@@ -7,17 +7,23 @@ type AuthorizationViewProps =
       error: string;
       authorization: ConsumerAuthorizationRequest;
       signedInAs: string;
+      accountSelection?: boolean;
+      selectedSubjectId?: string;
     }
   | {
       error: string;
       authorization?: undefined;
       signedInAs?: never;
+      accountSelection?: never;
+      selectedSubjectId?: never;
     };
 
 export function AuthorizationView({
   error,
   authorization,
   signedInAs,
+  accountSelection = false,
+  selectedSubjectId,
 }: AuthorizationViewProps) {
   const unavailable = error === "unavailable";
   const consent = authorization !== undefined;
@@ -29,6 +35,9 @@ export function AuthorizationView({
       redirectOrigin = null;
     }
   }
+  const switchAccountUrl = authorization
+    ? `/login?${new URLSearchParams({ next: `/oauth/authorize?${consumerAuthorizationQuery({ ...authorization, prompt: "select_account" })}` })}`
+    : null;
 
   function requestFields() {
     if (!authorization) return null;
@@ -71,46 +80,71 @@ export function AuthorizationView({
                 <p className="auth-account-context">
                   Signed in as <strong>{signedInAs}</strong>
                 </p>
-                <a href={`/login?${new URLSearchParams({ next: `/oauth/authorize?${consumerAuthorizationQuery({ ...authorization, prompt: "select_account" })}` })}`}>
-                  Use a different account
-                </a>
-                <h1>Allow {authorization.clientName} to access this resource?</h1>
-                <p>{authorization.resource}</p>
-                {authorization.publicClient ? (
-                  <p>
-                    <strong>Unverified third-party application.</strong> Only approve if you
-                    initiated this request.
-                  </p>
-                ) : null}
-                {redirectOrigin ? (
-                  <p>
-                    After you allow access, you will be redirected to{" "}
-                    <code>{redirectOrigin}</code>.
-                  </p>
-                ) : null}
-                <p>It is requesting these permissions:</p>
-                <ul>
-                  {authorization.scopes.map((scope) => (
-                    <li key={scope}>
-                      <code>{scope}</code>
-                    </li>
-                  ))}
-                </ul>
-                <p>Perminister will still check your current access for every protected action.</p>
-                <div className="consumer-client-edit-actions">
-                  <form action="/actions/cancelConsumerAuthorizationAction" method="post">
-                    {requestFields()}
-                    <button className="button button-secondary" type="submit">
-                      Deny
-                    </button>
-                  </form>
-                  <form action="/actions/approveConsumerAuthorizationAction" method="post">
-                    {requestFields()}
-                    <button className="button button-primary" type="submit">
-                      Allow access
-                    </button>
-                  </form>
-                </div>
+                {accountSelection ? (
+                  <>
+                    <h1>Choose an account</h1>
+                    <p>Choose an account to continue to {authorization.clientName}.</p>
+                    <div className="consumer-client-edit-actions">
+                      <form action="/actions/approveConsumerAuthorizationAction" method="post">
+                        {requestFields()}
+                        {selectedSubjectId ? (
+                          <input name="expected_subject_id" type="hidden" value={selectedSubjectId} />
+                        ) : null}
+                        <button className="button button-primary" type="submit">
+                          Continue as {signedInAs}
+                        </button>
+                      </form>
+                      <a className="button button-secondary" href={switchAccountUrl!}>
+                        Use a different account
+                      </a>
+                      <form action="/actions/cancelConsumerAuthorizationAction" method="post">
+                        {requestFields()}
+                        <button className="button button-secondary" type="submit">Cancel</button>
+                      </form>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <a href={switchAccountUrl!}>Use a different account</a>
+                    <h1>Allow {authorization.clientName} to access this resource?</h1>
+                    <p>{authorization.resource}</p>
+                    {authorization.publicClient ? (
+                      <p>
+                        <strong>Unverified third-party application.</strong> Only approve if you
+                        initiated this request.
+                      </p>
+                    ) : null}
+                    {redirectOrigin ? (
+                      <p>
+                        After you allow access, you will be redirected to{" "}
+                        <code>{redirectOrigin}</code>.
+                      </p>
+                    ) : null}
+                    <p>It is requesting these permissions:</p>
+                    <ul>
+                      {authorization.scopes.map((scope) => (
+                        <li key={scope}>
+                          <code>{scope}</code>
+                        </li>
+                      ))}
+                    </ul>
+                    <p>Perminister will still check your current access for every protected action.</p>
+                    <div className="consumer-client-edit-actions">
+                      <form action="/actions/cancelConsumerAuthorizationAction" method="post">
+                        {requestFields()}
+                        <button className="button button-secondary" type="submit">
+                          Deny
+                        </button>
+                      </form>
+                      <form action="/actions/approveConsumerAuthorizationAction" method="post">
+                        {requestFields()}
+                        <button className="button button-primary" type="submit">
+                          Allow access
+                        </button>
+                      </form>
+                    </div>
+                  </>
+                )}
               </>
             ) : (
               <>

@@ -7,12 +7,13 @@ const mocks = vi.hoisted(() => ({
   createConsumerAuthorizationCode: vi.fn(),
   getOAuthAuthorizationClient: vi.fn(),
   getCurrentSession: vi.fn(),
+  getClientSecurityPolicy: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth/security/mfa", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth/security/mfa")>()),
-  getClientSecurityPolicy: async () => ({ requireMfa: false, sensitiveActions: [], freshSeconds: 300, onboarding: "manual" }),
+  getClientSecurityPolicy: mocks.getClientSecurityPolicy,
   getMfaProof: async () => null,
 }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
@@ -22,7 +23,7 @@ vi.mock("@/lib/auth/service", () => ({
   getCurrentSession: mocks.getCurrentSession,
 }));
 vi.mock("@/components/authorization-view", () => ({
-  AuthorizationView: ({ error }: { error: string }) => ({ error }),
+  AuthorizationView: (props: unknown) => props,
 }));
 
 import ConsumerAuthorizationPage from "@/app/oauth/authorize/page";
@@ -72,6 +73,7 @@ describe("consumer authorization page", () => {
     mocks.getOAuthAuthorizationClient.mockResolvedValue(oauthAuthorizationClient(client));
     mocks.getCurrentSession.mockResolvedValue({ subject: { subjectId }, session: { sessionId: "browser-session" } });
     mocks.createConsumerAuthorizationCode.mockResolvedValue("issued-code");
+    mocks.getClientSecurityPolicy.mockResolvedValue({ requireMfa: false, sensitiveActions: [], freshSeconds: 300, onboarding: "manual" });
   });
 
   afterEach(() => vi.unstubAllEnvs());
@@ -117,6 +119,13 @@ describe("consumer authorization page", () => {
     const destination = mocks.redirect.mock.calls.at(-1)?.[0];
     const next = new URL(destination!, "https://perminister.example").searchParams.get("next");
     expect(new URL(next!, "https://perminister.example").searchParams.get("prompt")).toBe("select_account");
+    expect(mocks.createConsumerAuthorizationCode).not.toHaveBeenCalled();
+  });
+
+  it("shows an account chooser for clients that opt in", async () => {
+    mocks.getClientSecurityPolicy.mockResolvedValue({ selectAccountOnSignIn: true });
+    const result = await ConsumerAuthorizationPage({ searchParams: Promise.resolve(request()) });
+    expect(result).toMatchObject({ props: { accountSelection: true, selectedSubjectId: subjectId } });
     expect(mocks.createConsumerAuthorizationCode).not.toHaveBeenCalled();
   });
 

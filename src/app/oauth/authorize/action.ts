@@ -58,9 +58,13 @@ export async function approveConsumerAuthorizationAction(formData: FormData): Pr
   const current = await withRequestPerformanceSpan("auth.oidc.browser-session-validation", () =>
     getCurrentSession(),
   );
-  if (!current) {
+  const expectedSubjectId = firstValue(formData, "expected_subject_id");
+  if (!current || (expectedSubjectId && current.subject.subjectId !== expectedSubjectId)) {
+    const retryAuthorization = current && expectedSubjectId
+      ? { ...authorization, prompt: "select_account" as const }
+      : authorization;
     const returnTo = safeConsumerAuthorizationReturnTo(
-      `/oauth/authorize?${consumerAuthorizationQuery(authorization)}`,
+      `/oauth/authorize?${consumerAuthorizationQuery(retryAuthorization)}`,
     );
     redirect(returnTo ? `/login?next=${encodeURIComponent(returnTo)}` : "/login?error=sso");
   }

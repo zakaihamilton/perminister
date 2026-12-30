@@ -79,6 +79,16 @@ describe("security state in the primary object store", () => {
     await expect(getClientSecurityPolicy(client)).rejects.toThrow("unavailable");
   });
 
+  it("persists optional account selection and accepts older policies", async () => {
+    const policy = { requireMfa: false, sensitiveActions: [], freshSeconds: 300, onboarding: "manual" };
+    await saveClientSecurityPolicy(client, "atlas", organization, policy, subject);
+    expect(await getClientSecurityPolicy(client, true)).toEqual(policy);
+    await saveClientSecurityPolicy(client, "atlas", organization, { ...policy, selectAccountOnSignIn: true }, subject);
+    expect((await getClientSecurityPolicy(client, true)).selectAccountOnSignIn).toBe(true);
+    await expect(saveClientSecurityPolicy(client, "atlas", organization, { ...policy, selectAccountOnSignIn: "true" }, subject))
+      .rejects.toThrow("Invalid security policy");
+  });
+
   it("consumes recovery codes once even for concurrent requests", async () => {
     const secret = await beginMfaEnrollment(session, subject);
     const result = await verifyMfa(session, subject, client, totp(secret), true);

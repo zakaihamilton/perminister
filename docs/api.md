@@ -102,6 +102,9 @@ available identity provider. The provider controls its own account selection exp
 resource consent screen, users can also choose **Use a different account**. A normal authorization
 without this parameter can reuse the central session. Product logout should revoke the product
 session and clear its cookie before starting a new authorization flow with this parameter.
+Alternatively, a client manager can enable **Show account selection on sign-in** in the app
+client's security settings. This shows the chooser on each authorization for that client and does
+not require the product to send `prompt=select_account`.
 
 Before issuing an authorization code, Perminister applies the client’s registration policy. Public
 clients allow any verified account to sign in. Invite-only clients require an active product-scoped
