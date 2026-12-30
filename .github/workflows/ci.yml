@@ -69,7 +69,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install chromium
-      - run: pnpm run health:visual
+      - run: pnpm run health:visual:guardrails
         env:
           RUN_VISUAL_REGRESSION: "1"
 

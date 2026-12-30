@@ -32,7 +32,7 @@
     "health:performance": "node scripts/run-lighthouse-ci.mjs lhci autorun",
     "health:bundle": "size-limit",
     "health:a11y": "playwright test tests/e2e/guardrails.spec.ts --project=chromium --grep=WCAG",
-    "health:visual": "if [ \"$RUN_UI_VISUAL\" = \"1\" ]; then playwright test --config=playwright.ui-audit.config.ts; else if [ \"$RUN_VISUAL_REGRESSION\" = \"1\" ] || [ \"$(uname)\" = \"Darwin\" ]; then playwright test tests/e2e/guardrails.spec.ts --project=chromium; else echo \"Visual regression runs in the macOS guardrail job.\"; fi; fi",
+    "health:visual": "playwright test --config=playwright.ui-audit.config.ts",
     "health:responsive": "playwright test --config=playwright.preview.config.ts",
     "health:interactions": "vitest run tests/ui/user-interactions.test.tsx",
     "health:styles": "stylelint --formatter json \"**/*.{css,pcss,postcss}\"",
@@ -40,7 +40,7 @@
     "health:monorepo": "syncpack lint",
     "health:coverage": "c8 --all --reporter=text pnpm run test",
     "health:ui": "ui-preview check --format json",
-    "health:visual:preview": "playwright test --config=playwright.ui-audit.config.ts"
+    "health:visual:guardrails": "if [ \"$RUN_VISUAL_REGRESSION\" = \"1\" ] || [ \"$(uname)\" = \"Darwin\" ]; then playwright test tests/e2e/guardrails.spec.ts --project=chromium; else echo \"Visual regression runs in the macOS guardrail job.\"; fi"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1146.0",
