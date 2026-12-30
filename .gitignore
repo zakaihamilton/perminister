@@ -14,3 +14,5 @@ dist/
 .repnix/
 .lighthouseci/
 coverage/
+
+.ui-preview/

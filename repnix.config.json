@@ -57,11 +57,14 @@
     },
     "styles": {
       "mode": "required"
+    },
+    "ui-design": {
+      "mode": "required"
     }
   },
   "severityThreshold": "warning",
   "execution": {
-    "jobs": 2,
+    "jobs": 1,
     "timeoutSeconds": 600
   },
   "policies": {
@@ -79,7 +82,10 @@
         "CC-BY-4.0",
         "LGPL-3.0-or-later"
       ],
-      "deny": ["GPL-3.0-only", "AGPL-3.0-only"]
+      "deny": [
+        "GPL-3.0-only",
+        "AGPL-3.0-only"
+      ]
     },
     "performance": {
       "maxLcpMs": 3000,
