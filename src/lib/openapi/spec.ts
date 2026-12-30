@@ -62,6 +62,8 @@ const BEARER_SECURITY = [{ BearerAuth: [] }];
 const CONSUMER_AND_BEARER_SECURITY = [
   { ConsumerClientId: [], ConsumerClientSecret: [], BearerAuth: [] },
 ];
+const BROWSER_SECURITY = [{ BrowserSession: [] }];
+const RECOVERY_SECURITY = [{ SecurityRecoveryKey: [] }];
 
 function jsonBody(schemaRef: string) {
   return {
@@ -154,6 +156,18 @@ export function buildOpenApiSpec(): OpenApiDocument {
           in: "header",
           name: "X-Perminister-Client-Secret",
           description: "Registered consumer application client secret.",
+        },
+        BrowserSession: {
+          type: "apiKey",
+          in: "cookie",
+          name: "__Host-perminister_session",
+          description: "Production browser session cookie. Browser writes also require a same-origin request.",
+        },
+        SecurityRecoveryKey: {
+          type: "apiKey",
+          in: "header",
+          name: "X-Perminister-Security-Recovery-Key",
+          description: "Temporary operator credential for an explicitly enabled private maintenance runtime.",
         },
       },
       parameters: {
@@ -293,6 +307,93 @@ export function buildOpenApiSpec(): OpenApiDocument {
       },
     },
     paths: attachIdempotencyKey({
+      "/api/auth/consumer/company": {
+        get: {
+          operationId: "getConsumerCompany",
+          summary: "Read a registered company binding",
+          tags: ["Consumer Auth"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF, { name: "externalId", in: "query", required: true, schema: { type: "string" } }],
+          responses: { "200": jsonResponse("Company binding", "#/components/schemas/GenericJsonObject"), "404": ERROR_RESPONSE, "503": ERROR_RESPONSE },
+        },
+        post: {
+          operationId: "registerConsumerCompany",
+          summary: "Request a company or bind an approved organization",
+          description: "Requires integration onboarding. Supply externalId and either name or organizationId. New organizations require approval.",
+          tags: ["Consumer Auth"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: { "200": jsonResponse("Company status", "#/components/schemas/GenericJsonObject"), "400": ERROR_RESPONSE, "401": ERROR_RESPONSE, "403": ERROR_RESPONSE },
+        },
+      },
+      "/api/auth/consumer/sessions/revoke": {
+        post: {
+          operationId: "revokeConsumerSubjectSessions",
+          summary: "Revoke one session or all product sessions for an account",
+          description: "Requires an authorized platform administrator. Supply organizationId, subjectId and optionally sessionId.",
+          tags: ["Consumer Auth"],
+          security: CONSUMER_AND_BEARER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: { "200": jsonResponse("Revocation completed", "#/components/schemas/GenericJsonObject"), "400": ERROR_RESPONSE, "401": ERROR_RESPONSE, "403": ERROR_RESPONSE },
+        },
+      },
+      "/api/security/client-policy": {
+        post: {
+          operationId: "manageClientSecurityPolicy",
+          summary: "Read or update an app client's security policy",
+          description: "Same-origin browser request. Supply organizationId, productId and clientId. Updates require a policy, password and, when enrolled, an MFA code.",
+          tags: ["Security"],
+          security: BROWSER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: { "200": jsonResponse("Client policy", "#/components/schemas/GenericJsonObject"), "401": ERROR_RESPONSE, "403": ERROR_RESPONSE, "503": ERROR_RESPONSE },
+        },
+      },
+      "/api/security/mfa": {
+        post: {
+          operationId: "verifyOrEnrollMfa",
+          summary: "Enroll or verify an authenticator",
+          description: "Same-origin browser request. Supply clientId and operation (begin, enroll or verify). Begin requires a password; enroll and verify require a code.",
+          tags: ["Security"],
+          security: BROWSER_SECURITY,
+          parameters: [TRACE_ID_PARAM_REF],
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: { "200": jsonResponse("Enrollment or verification result", "#/components/schemas/GenericJsonObject"), "400": ERROR_RESPONSE, "401": ERROR_RESPONSE, "403": ERROR_RESPONSE, "503": ERROR_RESPONSE },
+        },
+      },
+      "/api/operations/security-ledger/initialize": {
+        post: {
+          operationId: "initializeSecurityLedger",
+          summary: "Initialize the independent security ledger",
+          description: "Same-origin browser request by a platform administrator during a maintenance window.",
+          tags: ["Security Operations"],
+          security: BROWSER_SECURITY,
+          responses: { "200": jsonResponse("Ledger initialized", "#/components/schemas/GenericJsonObject"), "401": ERROR_RESPONSE, "403": ERROR_RESPONSE, "503": ERROR_RESPONSE },
+        },
+      },
+      "/api/operations/security-ledger/reconcile": {
+        post: {
+          operationId: "reconcileSecurityLedger",
+          summary: "Restore current security snapshots after a primary-store restore",
+          description: "Private maintenance runtime only. Keep normal writers stopped during reconciliation.",
+          tags: ["Security Operations"],
+          security: RECOVERY_SECURITY,
+          responses: { "200": jsonResponse("Reconciliation completed", "#/components/schemas/GenericJsonObject"), "403": ERROR_RESPONSE, "503": ERROR_RESPONSE },
+        },
+      },
+      "/api/operations/security-ledger/reset-mfa": {
+        post: {
+          operationId: "resetSecurityMfa",
+          summary: "Reset an authenticator and revoke the subject's sessions",
+          description: "Private maintenance runtime only. Verify the subject's identity before resetting. Supply subjectId.",
+          tags: ["Security Operations"],
+          security: RECOVERY_SECURITY,
+          requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
+          responses: { "200": jsonResponse("Authenticator reset", "#/components/schemas/GenericJsonObject"), "400": ERROR_RESPONSE, "403": ERROR_RESPONSE, "503": ERROR_RESPONSE },
+        },
+      },
       "/api/openapi.json": {
         get: {
           operationId: "getOpenApiSpec",

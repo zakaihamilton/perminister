@@ -14,6 +14,9 @@ import {
 } from "./helpers/memory-store";
 
 const mocks = vi.hoisted(() => ({ store: undefined as unknown }));
+const WORKSPACE_CLIENT_ID = "10101010-1010-4010-8010-101010101010";
+const PROJECT_CLIENT_ID = "14141414-1414-4414-8414-141414141414";
+const EXAMPLE_CLIENT_ID = "16161616-1616-4616-8616-161616161616";
 
 vi.mock("server-only", () => ({}));
 vi.mock("../../src/lib/auth/storage/spaces", () => ({
@@ -43,6 +46,20 @@ describe("consumer identity migration and management", () => {
         createdBySubjectId: SUBJECT_ID as never,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
+      } as AuthRecord);
+    }
+    for (const [clientId, productId] of [
+      [WORKSPACE_CLIENT_ID, "workspaceapp"],
+      [PROJECT_CLIENT_ID, "projectapp"],
+      [EXAMPLE_CLIENT_ID, "example-product"],
+    ]) {
+      const now = new Date().toISOString();
+      store.seed({
+        kind: "consumer-client", schemaVersion: 1, consumerClientId: clientId as never,
+        productId, appName: productId, appOrigin: null, sessionLifetimeMs: 60 * 60 * 1000,
+        selfRegistrationEnabled: false, verifier: { algorithm: "sha256", digestHex: "a".repeat(64) },
+        status: "active", createdBySubjectId: SUBJECT_ID as never, createdAt: now, updatedAt: now,
+        revokedAt: null,
       } as AuthRecord);
     }
     mocks.store = store;
@@ -119,7 +136,7 @@ describe("consumer identity migration and management", () => {
 
     const session = await service.createConsumerSession(
       projectAppId as never,
-      "projectapp",
+      PROJECT_CLIENT_ID,
       "projectapp",
       8 * 60 * 60 * 1000,
     );
@@ -127,7 +144,7 @@ describe("consumer identity migration and management", () => {
       8 * 60 * 60 * 1000,
     );
     await expect(
-      service.getConsumerSessionFromToken(session.token, "projectapp"),
+      service.getConsumerSessionFromToken(session.token, PROJECT_CLIENT_ID),
     ).resolves.toMatchObject({ subject: { subjectId: projectAppId } });
   });
 
@@ -147,19 +164,19 @@ describe("consumer identity migration and management", () => {
 
     const oldSession = await service.createConsumerSession(
       registered.subjectId,
-      "example-product-client",
+      EXAMPLE_CLIENT_ID,
       "example-product",
     );
     const pending = { ...ready, passwordChangeRequired: true };
     store.seed(pending as AuthRecord);
 
     await expect(
-      service.getConsumerSessionFromToken(oldSession.token, "example-product-client"),
+      service.getConsumerSessionFromToken(oldSession.token, EXAMPLE_CLIENT_ID),
     ).resolves.toBeNull();
     await expect(
       service.createConsumerSession(
         registered.subjectId,
-        "example-product-client",
+        EXAMPLE_CLIENT_ID,
         "example-product",
       ),
     ).rejects.toThrow("Required password setup is not complete.");
@@ -184,7 +201,7 @@ describe("consumer identity migration and management", () => {
       authVersion: registered.authVersion + 1,
     });
     await expect(
-      service.getConsumerSessionFromToken(oldSession.token, "example-product-client"),
+      service.getConsumerSessionFromToken(oldSession.token, EXAMPLE_CLIENT_ID),
     ).resolves.toBeNull();
     await expect(
       service.authenticate("setup@example.com", newPassword, "example-product"),
@@ -437,6 +454,7 @@ describe("consumer identity migration and management", () => {
     const password = "Shared legacy password 123!";
     const now = new Date().toISOString();
     const adminId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    vi.stubEnv("PERMINISTER_ADMIN_EMAILS", "admin@example.com");
     store.seed({
       kind: "subject",
       schemaVersion: 1,
@@ -553,7 +571,7 @@ describe("consumer identity migration and management", () => {
 
     const workspaceappSession = await service.createConsumerSession(
       sharedId as never,
-      "workspaceapp",
+      WORKSPACE_CLIENT_ID,
       "workspaceapp",
       30 * 24 * 60 * 60 * 1000,
     );
@@ -566,7 +584,7 @@ describe("consumer identity migration and management", () => {
       "Email or password is incorrect.",
     );
     await expect(
-      service.createConsumerSession(sharedId as never, "projectapp", "projectapp"),
+      service.createConsumerSession(sharedId as never, PROJECT_CLIENT_ID, "projectapp"),
     ).rejects.toThrow("disabled for the application");
 
     await service.updateConsumerAccount(adminId as never, "projectapp", sharedId!, {
@@ -576,7 +594,7 @@ describe("consumer identity migration and management", () => {
     });
     const projectAppSession = await service.createConsumerSession(
       sharedId as never,
-      "projectapp",
+      PROJECT_CLIENT_ID,
       "projectapp",
       8 * 60 * 60 * 1000,
     );
@@ -586,10 +604,10 @@ describe("consumer identity migration and management", () => {
       revokeSessions: true,
     });
     await expect(
-      service.getConsumerSessionFromToken(projectAppSession.token, "projectapp"),
+      service.getConsumerSessionFromToken(projectAppSession.token, PROJECT_CLIENT_ID),
     ).resolves.toBeNull();
     await expect(
-      service.getConsumerSessionFromToken(workspaceappSession.token, "workspaceapp"),
+      service.getConsumerSessionFromToken(workspaceappSession.token, WORKSPACE_CLIENT_ID),
     ).resolves.toBeTruthy();
   });
 
@@ -661,7 +679,7 @@ describe("consumer identity migration and management", () => {
 
     const viewerSession = await service.createConsumerSession(
       targetId as never,
-      "workspaceapp",
+      WORKSPACE_CLIENT_ID,
       "workspaceapp",
     );
     await expect(
@@ -674,7 +692,7 @@ describe("consumer identity migration and management", () => {
           resourceId: workspaceId,
           action: "workspaceapp:workspace:read",
         },
-        "workspaceapp",
+        WORKSPACE_CLIENT_ID,
       ),
     ).resolves.toMatchObject({ authorized: true });
     await expect(
@@ -687,7 +705,7 @@ describe("consumer identity migration and management", () => {
           resourceId: workspaceId,
           action: "workspaceapp:members:manage",
         },
-        "workspaceapp",
+        WORKSPACE_CLIENT_ID,
       ),
     ).resolves.toMatchObject({ authorized: false });
 
@@ -754,6 +772,7 @@ describe("consumer identity migration and management", () => {
     const password = "ProjectApp legacy password 123!";
     const now = new Date().toISOString();
     const platformAdminId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    vi.stubEnv("PERMINISTER_ADMIN_EMAILS", "platform@example.com");
     store.seed({
       kind: "subject",
       schemaVersion: 1,
@@ -850,7 +869,7 @@ describe("consumer identity migration and management", () => {
 
     const editorSession = await service.createConsumerSession(
       writerId as never,
-      "projectapp",
+      PROJECT_CLIENT_ID,
       "projectapp",
     );
     await expect(
@@ -863,7 +882,7 @@ describe("consumer identity migration and management", () => {
           resourceId: "project-1",
           action: "projectapp:project:write",
         },
-        "projectapp",
+        PROJECT_CLIENT_ID,
       ),
     ).resolves.toMatchObject({ authorized: true });
     await expect(
@@ -876,12 +895,12 @@ describe("consumer identity migration and management", () => {
           resourceId: "project-1",
           action: "projectapp:members:manage",
         },
-        "projectapp",
+        PROJECT_CLIENT_ID,
       ),
     ).resolves.toMatchObject({ authorized: false });
     const platformSession = await service.createConsumerSession(
       platformAdminId as never,
-      "projectapp",
+      PROJECT_CLIENT_ID,
       "projectapp",
     );
     await expect(
@@ -893,7 +912,7 @@ describe("consumer identity migration and management", () => {
           resourceKind: "product",
           action: "projectapp:accounts:manage",
         },
-        "projectapp",
+        PROJECT_CLIENT_ID,
       ),
     ).resolves.toMatchObject({ authorized: true });
 

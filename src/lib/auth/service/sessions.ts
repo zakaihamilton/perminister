@@ -170,7 +170,9 @@ export async function createConsumerSessionUnlocked(
 ): Promise<{ session: SessionRecord; token: string }> {
   const subjectId = subject.subjectId;
   const client = await loadRecord("consumer-client", clientId);
-  if (!client || client.record.status !== "active") throw new Error("Application client is unavailable.");
+  if (!client || client.record.status !== "active" || client.record.productId !== productId) {
+    throw new Error("Application client is unavailable.");
+  }
   const securityPolicy = await getClientSecurityPolicy(clientId, !!(client.record.securityPolicyManaged || client.record.securityPolicyPending));
   if (securityPolicy.requireMfa && !isFreshMfa(mfaVerifiedAt, securityPolicy.freshSeconds)) {
     throw new Error("Multifactor verification is required.");
@@ -276,7 +278,7 @@ export async function getSessionFromToken(
         return null;
       if (record.applicationClientId) {
         const client = await loadRecord("consumer-client", record.applicationClientId);
-        if (!client || client.record.status !== "active") return null;
+        if (!client || client.record.status !== "active" || client.record.productId !== record.productId) return null;
         const policy = await getClientSecurityPolicy(record.applicationClientId, !!(client.record.securityPolicyManaged || client.record.securityPolicyPending));
         if (policy.requireMfa && !record.mfaVerifiedAt) return null;
       }

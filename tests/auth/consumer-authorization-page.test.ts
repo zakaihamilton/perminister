@@ -10,6 +10,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/auth/security/database", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth/security/database")>()),
+  securityLedgerInitialized: async () => true,
+}));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("@/lib/auth/service", () => ({
   createConsumerAuthorizationCode: mocks.createConsumerAuthorizationCode,
@@ -65,7 +69,7 @@ describe("consumer authorization page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getOAuthAuthorizationClient.mockResolvedValue(oauthAuthorizationClient(client));
-    mocks.getCurrentSession.mockResolvedValue({ subject: { subjectId } });
+    mocks.getCurrentSession.mockResolvedValue({ subject: { subjectId }, session: { sessionId: "browser-session" } });
     mocks.createConsumerAuthorizationCode.mockResolvedValue("issued-code");
   });
 
@@ -83,6 +87,9 @@ describe("consumer authorization page", () => {
       nonce,
       redirectUri,
       "openid profile email perminister_api",
+      null,
+      clientId,
+      null,
     );
   });
 
@@ -99,6 +106,18 @@ describe("consumer authorization page", () => {
     await expect(
       ConsumerAuthorizationPage({ searchParams: Promise.resolve(request("login")) }),
     ).rejects.toThrow(/^redirect:\/login\?next=/);
+    expect(mocks.createConsumerAuthorizationCode).not.toHaveBeenCalled();
+  });
+
+  it("preserves the requested MFA level when redirecting to verification", async () => {
+    const result = ConsumerAuthorizationPage({
+      searchParams: Promise.resolve({ ...request(), acr_values: "urn:perminister:mfa" }),
+    });
+    await expect(result).rejects.toThrow(/^redirect:\/security\/verify\?next=/);
+    const destination = mocks.redirect.mock.calls.at(-1)?.[0];
+    const next = new URL(destination!, "https://perminister.example").searchParams.get("next");
+    expect(new URL(next!, "https://perminister.example").searchParams.get("acr_values"))
+      .toBe("urn:perminister:mfa");
     expect(mocks.createConsumerAuthorizationCode).not.toHaveBeenCalled();
   });
 

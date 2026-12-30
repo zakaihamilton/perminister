@@ -1,21 +1,16 @@
-import {
-  isJsonObject, isJsonRequest, isSameOriginBrowserRequest, noStoreJsonResponse, readBoundedJson,
-} from "@/lib/auth/http";
+import { isJsonObject, noStoreJsonResponse } from "@/lib/auth/http";
+import { readSecurityBrowserRequest } from "@/lib/auth/security/browser-request";
 import { consumeSecurityPasswordAttempt, hasMfaFactor, verifyMfa } from "@/lib/auth/security/mfa";
 import { verifyPassword } from "@/lib/auth/service/passwords";
-import { getCurrentSession } from "@/lib/auth/service";
 import { manageConsumerClientSecurityPolicy, PolicySavedReconciliationError } from "@/lib/auth/service/consumer-clients";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request): Promise<Response> {
-  if (!isSameOriginBrowserRequest(request) || !isJsonRequest(request)) {
-    return noStoreJsonResponse({ error: "Forbidden." }, 403);
-  }
   try {
-    const current = await getCurrentSession();
-    if (!current) return noStoreJsonResponse({ error: "Sign in required." }, 401);
-    const body = await readBoundedJson(request, 16_384);
+    const context = await readSecurityBrowserRequest(request, 16_384);
+    if (context instanceof Response) return context;
+    const { current, body } = context;
     if (!isJsonObject(body) || typeof body.organizationId !== "string" ||
       typeof body.productId !== "string" || typeof body.clientId !== "string") {
       return noStoreJsonResponse({ error: "Invalid request." }, 400);

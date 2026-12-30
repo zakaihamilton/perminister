@@ -2,6 +2,7 @@
 
 import { type FormEvent, useEffect, useState } from "react";
 import { CustomDropdown } from "@/components/custom-dropdown";
+import { postSecurityJson } from "@/components/security-request";
 import type { ClientSecurityPolicy } from "@/lib/auth/security/mfa";
 
 const initial: ClientSecurityPolicy = {
@@ -45,15 +46,10 @@ export function ClientSecurityPolicyForm({
       ...policy, sensitiveActions: actions.split(/\s+/).filter(Boolean),
     };
     try {
-      const response = await fetch("/api/security/client-policy", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const result = await postSecurityJson("/api/security/client-policy", {
           organizationId, productId, clientId, policy: next,
           password: form.get("password"), code: form.get("code"),
-        }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Could not save security settings.");
+      }, "Could not save security settings.");
       setPolicy(result.policy);
       setMessage("Security settings saved.");
     } catch (error) {

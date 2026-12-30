@@ -167,18 +167,16 @@ export async function authorizeApiKey(
   )
     return { authorized: false };
   const product = await store().readProduct(scope.organizationId, scope.productId);
-  if (!product || await isProductSensitiveAction(
-    scope.productId, product.sharedProductRef?.sourceOrganizationId ?? scope.organizationId, action,
-  )) return { authorized: false };
+  if (!product || product.pendingMove || await isProductSensitiveAction(product, action)) {
+    return { authorized: false };
+  }
   if (key.owner.kind === "service") {
-    const [principal, organization, hasProduct] = await Promise.all([
+    const [principal, organization] = await Promise.all([
       loadRecord("service-principal", key.owner.servicePrincipalId),
       loadApprovedOrganizationUnlocked(scope.organizationId),
-      hasActiveOrganizationProductUnlocked(scope.organizationId, scope.productId),
     ]);
     if (
       !organization ||
-      !hasProduct ||
       !principal ||
       principal.record.status !== "active" ||
       principal.record.organizationId !== scope.organizationId ||
@@ -191,11 +189,10 @@ export async function authorizeApiKey(
       servicePrincipalId: principal.record.servicePrincipalId,
     };
   }
-  const [subject, organization, productMembership, hasProduct] = await Promise.all([
+  const [subject, organization, productMembership] = await Promise.all([
     loadRecord("subject", key.owner.subjectId),
     loadApprovedOrganizationUnlocked(scope.organizationId),
     store().readOrganizationMembership(scope.organizationId, key.owner.subjectId, scope.productId),
-    hasActiveOrganizationProductUnlocked(scope.organizationId, scope.productId),
   ]);
   if (!subject || subject.record.status !== "active" || !isEmailVerifiedOrExempt(subject.record)) {
     return { authorized: false };
@@ -203,7 +200,7 @@ export async function authorizeApiKey(
   if (consumerProductState(subject.record, scope.productId).status !== "active") {
     return { authorized: false };
   }
-  if (!organization || !hasProduct) return { authorized: false };
+  if (!organization) return { authorized: false };
   if (!productMembership || productMembership.status !== "active") return { authorized: false };
   const authorized = productMembershipHasPermission(productMembership, scope, action);
   return authorized

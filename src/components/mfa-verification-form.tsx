@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
+import { postSecurityJson } from "@/components/security-request";
 
 export function MfaVerificationForm({
   clientId, appName, next, enrolled, preview = false,
@@ -17,15 +18,9 @@ export function MfaVerificationForm({
     setPending(true);
     setError("");
     try {
-      const response = await fetch("/api/security/mfa", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const result = await postSecurityJson("/api/security/mfa", {
           clientId, operation, password: form.get("password"), code: form.get("code"),
-        }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Verification failed.");
+      }, "Verification failed.");
       if (result.secret) setSecret(result.secret);
       else if (result.recoveryCodes) {
         setSecret("");

@@ -44,6 +44,7 @@ export default async function ConsumerAuthorizationPage({
     "scope",
     "resource",
     "prompt",
+    "acr_values",
     "code_challenge",
     "code_challenge_method",
   ] as const) {

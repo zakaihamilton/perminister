@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { SubjectId } from "../domain";
+import type { ProductRecord, SubjectId } from "../domain";
 import { getClientSecurityPolicy, getMfaProof, isFreshMfa } from "../security/mfa";
 import { store } from "./persistence";
 
@@ -27,8 +27,18 @@ export async function getProductMfaRequirement(productId: string, publisherId: s
   };
 }
 
-export async function isProductSensitiveAction(productId: string, publisherId: string, action: string) {
-  return (await productSecurityPolicies(productId, publisherId))
+export async function isProductSensitiveAction(product: ProductRecord, action: string) {
+  let publisher = product;
+  const reference = product.sharedProductRef;
+  if (reference) {
+    const source = await store().readProduct(reference.sourceOrganizationId, reference.sourceProductId);
+    if (!source || source.productRecordId !== reference.sourceProductRecordId || source.sharedProductRef) {
+      throw new Error("The product publisher is unavailable.");
+    }
+    publisher = source;
+  }
+  if (!publisher.hasManagedClientSecurityPolicy) return false;
+  return (await productSecurityPolicies(publisher.productId, publisher.organizationId))
     .some(({ policy }) => policy.sensitiveActions.includes(action));
 }
 

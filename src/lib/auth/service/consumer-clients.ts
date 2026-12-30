@@ -568,6 +568,14 @@ export async function manageConsumerClientSecurityPolicy(
       if (found.record.organizationId !== publisher.organizationId) {
         throw new Error("Only the publisher can manage this client's security policy.");
       }
+      // Mark the publisher before installing a policy so API keys cannot bypass it.
+      // The marker remains set after policy changes and follows publisher transfers.
+      if (!publisher.hasManagedClientSecurityPolicy) {
+        await persistRecord(
+          { ...publisher, hasManagedClientSecurityPolicy: true, updatedAt: new Date().toISOString() },
+          "product.client-security-policy-enabled", { kind: "subject", subjectId: actorId },
+        );
+      }
       if (!found.record.securityPolicyManaged && !found.record.securityPolicyPending) {
         await persistRecord(
           { ...found.record, securityPolicyPending: true, updatedAt: new Date().toISOString() },

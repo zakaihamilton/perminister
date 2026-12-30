@@ -104,6 +104,7 @@ describe("consumer authorization cancellation", () => {
     }));
     mocks.getCurrentSession.mockResolvedValue({
       subject: { subjectId: "22222222-2222-4222-8222-222222222222" },
+      session: { sessionId: "browser-session" },
     });
     mocks.createConsumerAuthorizationCode.mockResolvedValue("code-value");
 
@@ -116,6 +117,9 @@ describe("consumer authorization cancellation", () => {
       "c".repeat(43),
       null,
       "https://visitoring.example/auth/perminister/callback",
+      null,
+      null,
+      clientId,
       null,
     );
   });

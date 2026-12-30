@@ -1,15 +1,13 @@
-import { consumerRequestContext, readConsumerJsonBody } from "@/lib/auth/consumer-route";
+import { consumerRequestContext, requireConsumerJsonRequest } from "@/lib/auth/consumer-route";
 import { isJsonObject, noStoreJsonResponse } from "@/lib/auth/http";
 import { getClientCompany, registerClientCompany, requestClientCompany } from "@/lib/auth/service/company-onboarding";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request): Promise<Response> {
-  const auth = await consumerRequestContext(request, { resourceScope: "company:register" });
+  const auth = await requireConsumerJsonRequest(request, 4096, { resourceScope: "company:register" });
   if (auth instanceof Response) return auth;
-  if (!auth) return noStoreJsonResponse({ error: "Authentication required." }, 401);
-  const body = await readConsumerJsonBody(request, 4096);
-  if (body instanceof Response) return body;
+  const { body } = auth;
   if (!isJsonObject(body) || typeof body.externalId !== "string" ||
     (typeof body.organizationId !== "string" && typeof body.name !== "string") ||
     (body.organizationId !== undefined && body.name !== undefined)) {

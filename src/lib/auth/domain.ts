@@ -175,6 +175,8 @@ export interface ProductRecord {
   pendingMove?: PendingProductMove;
   /** Action bundles are publisher-owned for shared products. */
   accessRoles?: ProductAccessRole[];
+  /** A client security policy has been installed or is being installed for this publisher. */
+  hasManagedClientSecurityPolicy?: true;
   /** Most recently fetched catalog, waiting for an explicit administrator review. */
   stagedAccessRoleCatalog?: StagedProductRoleCatalog;
   /** Last product-published role catalog version approved by an administrator. */
