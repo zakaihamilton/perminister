@@ -13,6 +13,7 @@ import {
   type SubjectId,
 } from "../domain";
 import { authMutationQueue } from "../mutation-queue";
+import { updatePolicyPublisher } from "../security/mfa";
 import { invalidateOrganizationDashboardDataCache } from "./dashboard-cache";
 import {
   appendRecordActivityEvent,
@@ -583,6 +584,7 @@ async function movePrivateProductDataUnlocked(
       organizationId: destinationOrganizationId as OrganizationId,
       updatedAt: now,
     });
+    await updatePolicyPublisher(client.consumerClientId, destinationOrganizationId);
   }
   invalidateOrganizationDashboardDataCache();
 }
@@ -1051,6 +1053,7 @@ async function transferPublicProduct(
             productId: source.productId,
           },
         );
+        await updatePolicyPublisher(client.consumerClientId, destinationOrganizationId);
       }
       await store().writeRecord(destinationProduct);
       invalidateOrganizationDashboardDataCache();

@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { SubjectId } from "@/lib/auth/domain";
+import { tryInvitationCompletionRedirect } from "@/lib/auth/service/integration-invitations";
+import { beginInvitationPreverification } from "@/lib/auth/service/invitation-preverification";
 import {
   browserOriginFromHeaders,
   isMailDeliveryConfigured,
@@ -272,13 +274,21 @@ export async function acceptOrganizationInvitationAction(formData: FormData): Pr
   if (!current)
     redirect(`/login?invitationToken=${encodeURIComponent(firstValue(formData, "token"))}`);
   const token = firstValue(formData, "token");
-  let organizationId: string;
+  let verification: string | null;
   try {
-    organizationId = await acceptOrganizationInvitation(current.subject.subjectId, token);
+    verification = await beginInvitationPreverification(token, current.subject.subjectId);
   } catch {
     redirect(`/accept-invitation?token=${encodeURIComponent(token)}&error=invalid`);
   }
-  redirect(`/dashboard/${organizationId}?notice=invitation-accepted`);
+  if (verification) redirect(verification);
+  let organizationId: string;
+  try {
+    organizationId = await acceptOrganizationInvitation(current.subject.subjectId, token, current.session.sessionId);
+  } catch {
+    redirect(`/accept-invitation?token=${encodeURIComponent(token)}&error=invalid`);
+  }
+  const completion = await tryInvitationCompletionRedirect(token, current.subject.subjectId);
+  redirect(completion ?? `/dashboard/${organizationId}?notice=invitation-accepted`);
 }
 
 export async function updateOrganizationMemberRoleAction(formData: FormData): Promise<void> {

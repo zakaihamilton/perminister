@@ -36,6 +36,7 @@ function context(productId = "example-product", enabled = true, verified = true)
       selfServiceProjectEnabled: enabled,
     },
     current: {
+      session: { mfaVerifiedAt: "2026-01-01T00:00:00.000Z" },
       subject: {
         subjectId: "subject-1",
         emailVerifiedAt: verified ? new Date() : null,
@@ -79,7 +80,7 @@ describe("self-service project bootstrap", () => {
       organizationId: "org-1", productId: "example-product", resourceId,
     });
     expect(mocks.bootstrapPersonalProjectAdmin).toHaveBeenCalledWith(
-      "subject-1", "example-product", "org-1", resourceId,
+      "subject-1", "example-product", "org-1", resourceId, "2026-01-01T00:00:00.000Z",
     );
   });
 

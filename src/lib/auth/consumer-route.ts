@@ -6,12 +6,14 @@ import {
   bearerToken,
   isJsonObject,
   isJsonRequest,
+  noStoreJsonResponse,
   NO_STORE_HEADERS,
   RequestBodyTooLargeError,
   readBoundedJson,
 } from "./http";
 import { sendVerificationEmail } from "./mail";
 import { withApiRoutePerformance } from "./performance";
+import { getClientSecurityPolicy, isFreshMfa } from "./security/mfa";
 import {
   type AuthenticatedSession,
   bootstrapProjectAdmin,
@@ -54,6 +56,7 @@ export async function readConsumerJsonBody(
 
 export async function consumerRequestContext(
   request: Request,
+  options: { resourceScope?: string } = {},
 ): Promise<ConsumerRequestContext | Response | null> {
   try {
     const token = bearerToken(request);
@@ -67,10 +70,20 @@ export async function consumerRequestContext(
       !current ||
       current.session.applicationClientId !== client.clientId ||
       current.session.productId !== client.productId ||
-      Boolean(current.session.resource) ||
-      Boolean(current.session.oauthClientId)
+      (Boolean(current.session.resource || current.session.oauthClientId) &&
+        (!options.resourceScope || !current.session.resource ||
+          !client.resourceUris.includes(current.session.resource) ||
+          !client.oauthScopes.includes(options.resourceScope) ||
+          !current.session.oauthScopes?.includes(options.resourceScope)))
     ) {
       return null;
+    }
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      const policy = await getClientSecurityPolicy(client.clientId);
+      if (policy.sensitiveActions.length &&
+        !isFreshMfa(current.session.mfaVerifiedAt, policy.freshSeconds)) {
+        return noStoreJsonResponse({ error: "Fresh verification required.", code: "step_up_required" }, 403);
+      }
     }
     return { client, current };
   } catch {
@@ -83,8 +96,9 @@ export async function consumerRequestContext(
 
 export async function requireConsumerRequestContext(
   request: Request,
+  options: { resourceScope?: string } = {},
 ): Promise<ConsumerRequestContext | Response> {
-  const context = await consumerRequestContext(request);
+  const context = await consumerRequestContext(request, options);
   if (context instanceof Response) return context;
   return context ?? authenticationRequired();
 }
@@ -92,8 +106,9 @@ export async function requireConsumerRequestContext(
 export async function requireConsumerJsonRequest(
   request: Request,
   maxBytes: number,
+  options: { resourceScope?: string } = {},
 ): Promise<(ConsumerRequestContext & { body: unknown }) | Response> {
-  const context = await requireConsumerRequestContext(request);
+  const context = await requireConsumerRequestContext(request, options);
   if (context instanceof Response) return context;
   const body = await readConsumerJsonBody(request, maxBytes);
   if (body instanceof Response) return body;
@@ -130,6 +145,7 @@ export function consumerResourceBootstrapRoute(resourceKind: "project" | "worksp
         auth.client.productId,
         body.organizationId.toLowerCase(),
         resourceId.toLowerCase(),
+        auth.current.session.mfaVerifiedAt,
       );
       return Response.json({ granted: true }, { headers: NO_STORE_HEADERS });
     } catch (error) {

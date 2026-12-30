@@ -375,6 +375,7 @@ export function ProductPreviewScreens({ context }: { context: PreviewContext }) 
         <>
           <DashboardHeading description="Edit app client settings." />
           <ConsumerClientSettingsForm
+            preview
             client={{ ...client, productId: "field-notes" }}
             organizationId={organizationId}
             productId="field-notes"

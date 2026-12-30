@@ -28,6 +28,7 @@ describe("authorization and invitation views", () => {
       <AuthorizationView
         error=""
         signedInAs="alex@example.test"
+        selectedSubjectId="preview-subject"
         authorization={{
           clientId: "11111111-1111-4111-8111-111111111111",
           consumerClientId: "22222222-2222-4222-8222-222222222222" as never,
@@ -47,6 +48,8 @@ describe("authorization and invitation views", () => {
     );
     expect(screen.getByText(/Unverified third-party application/i)).toBeTruthy();
     expect(screen.getByText("https://cli.thirdparty.example")).toBeTruthy();
+    const form = screen.getByRole("button", { name: "Allow access" }).closest("form");
+    expect(new FormData(form!).get("expected_subject_id")).toBe("preview-subject");
   });
   it("renders the signed-in invitation form and preserves its action", () => {
     render(

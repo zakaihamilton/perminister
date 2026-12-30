@@ -63,7 +63,7 @@ function authorizationResultResponse(
           ...(result.subjectId ? { subjectId: result.subjectId } : {}),
           ...(result.servicePrincipalId ? { servicePrincipalId: result.servicePrincipalId } : {}),
         }
-      : { authorized: false },
+      : { authorized: false, ...(result.stepUpRequired ? { code: "step_up_required" } : {}) },
     { status: result.authorized ? 200 : 403, headers: noStoreHeaders },
   );
 }

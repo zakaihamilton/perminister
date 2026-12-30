@@ -1,0 +1,11 @@
+export const SECURITY_MANIFEST_KEY: string;
+export const SECURITY_FOLDER: string;
+export function isSecurityFolderObject(objectKey: string): boolean;
+export function validSecurityWriterId(value: string | undefined): boolean;
+export function securityStateKey(value: string | undefined): Buffer;
+export function authorityObjectKey(key: Buffer, objectKey: string): string;
+export function authorityListingPrefix(key: Buffer, prefix: string): string;
+export function securityFingerprint(key: Buffer, objectKey: string, value: unknown): string;
+export function equalFingerprint(a: string, b: string): boolean;
+export function securityKeyCheck(key: Buffer): string;
+export function isProtectedObject(objectKey: string): boolean;

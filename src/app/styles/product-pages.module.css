@@ -4,6 +4,27 @@
   --scope-marker: 1;
 }
 
+:where(.appScope) :global(.auth-form .security-mfa-field) {
+  display: flex;
+  align-items: center;
+  grid-column: 1 / -1;
+  gap: 10px;
+}
+
+:where(.appScope) :global(.security-policy-form .form-grid) {
+  align-items: start;
+}
+
+:where(.appScope) :global(.auth-form .security-mfa-field input[type="checkbox"]) {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
+  margin: 0;
+  flex: 0 0 auto;
+  accent-color: var(--blue);
+}
+
 :where(.appScope) :global(.access-form .form-grid) {
   align-items: start;
 }

@@ -29,6 +29,9 @@ import {
   setSessionCookie,
 } from "@/lib/auth/service";
 import { dashboardReturnTo, firstValue, publicActionError } from "./shared";
+import { InvitationMfaRequiredError } from "@/lib/auth/service/invitations";
+import { tryInvitationCompletionRedirect } from "@/lib/auth/service/integration-invitations";
+import { beginInvitationPreverification } from "@/lib/auth/service/invitation-preverification";
 
 export async function registerAction(formData: FormData): Promise<void> {
   const email = firstValue(formData, "email");
@@ -104,13 +107,28 @@ export async function registerAction(formData: FormData): Promise<void> {
   }
 
   if (invitationToken) {
+    const verification = await beginInvitationPreverification(invitationToken, subject.subjectId).catch(() => null);
+    if (verification) {
+      try {
+        const session = await createSession(subject.subjectId);
+        await setSessionCookie(session.token);
+      } catch {
+        redirect("/login?notice=invitation-accepted-sign-in");
+      }
+      redirect(verification);
+    }
     let acceptedOrganizationId: string | null = null;
     try {
       acceptedOrganizationId = await acceptOrganizationInvitation(
         subject.subjectId,
         invitationToken,
       );
-    } catch {
+    } catch (error) {
+      if (error instanceof InvitationMfaRequiredError) {
+        const session = await createSession(subject.subjectId);
+        await setSessionCookie(session.token);
+        redirect(`/accept-invitation?token=${encodeURIComponent(invitationToken)}`);
+      }
       // An invalid invitation does not verify a new account; normal email verification remains available.
     }
     if (acceptedOrganizationId) {
@@ -120,7 +138,8 @@ export async function registerAction(formData: FormData): Promise<void> {
       } catch {
         redirect("/login?notice=invitation-accepted-sign-in");
       }
-      redirect(`/dashboard/${acceptedOrganizationId}?notice=invitation-accepted`);
+      const completion = await tryInvitationCompletionRedirect(invitationToken, subject.subjectId);
+      redirect(completion ?? `/dashboard/${acceptedOrganizationId}?notice=invitation-accepted`);
     }
   }
 

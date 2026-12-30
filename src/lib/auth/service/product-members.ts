@@ -23,6 +23,7 @@ import {
   store,
 } from "./persistence";
 import { resolveConsumerProductRole } from "./product-roles";
+import { assertProductEnrollmentAllowed } from "./product-security";
 import type { ProductMemberView } from "./products";
 import {
   accessRoleSnapshot,
@@ -251,6 +252,7 @@ export async function addExistingProductMemberByEmail(
       if (productMembership?.status === "disabled") {
         throw new Error("This person's product membership is disabled. Reactivate it before assigning a role.");
       }
+      await assertProductEnrollmentAllowed(scope.organizationId, scope.productId, target.subjectId);
       if (
         productMembership &&
         productMembership.role !== "owner" &&
@@ -525,6 +527,7 @@ export async function assignProductRoleToExistingAccount(
       if (current?.status === "disabled") {
         throw new Error("This person's product membership is disabled. Reactivate it before assigning a role.");
       }
+      await assertProductEnrollmentAllowed(scope.organizationId, scope.productId, target.subjectId);
       if (current?.status === "active") {
         await applyProductRoleToMembershipUnlocked(actor.subjectId, current, scope, role, actions);
         return true;

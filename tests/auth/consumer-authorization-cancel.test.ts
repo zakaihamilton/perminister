@@ -10,6 +10,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/auth/security/mfa", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth/security/mfa")>()),
+  getClientSecurityPolicy: async () => ({ requireMfa: false, sensitiveActions: [], freshSeconds: 300, onboarding: "manual" }),
+  getMfaProof: async () => null,
+}));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("@/lib/auth/service", () => ({
   createConsumerAuthorizationCode: mocks.createConsumerAuthorizationCode,
@@ -75,6 +80,14 @@ describe("consumer authorization cancellation", () => {
 
   afterEach(() => vi.unstubAllEnvs());
 
+  it("restarts selection if the signed-in account changed in another tab", async () => {
+    mocks.getCurrentSession.mockResolvedValue({ subject: { subjectId: "different-subject" }, session: { sessionId: "session" } });
+    const form = authorizationForm();
+    form.set("expected_subject_id", "previous-subject");
+    await expect(approveConsumerAuthorizationAction(form)).rejects.toThrow(/^redirect:\/login\?next=/);
+    expect(mocks.createConsumerAuthorizationCode).not.toHaveBeenCalled();
+  });
+
   it("returns to the exact registered callback with the original state", async () => {
     await expect(cancelConsumerAuthorizationAction(authorizationForm())).rejects.toThrow(
       `redirect:https://postparticle.example/auth/perminister/callback?error=access_denied&state=${state}`,
@@ -104,10 +117,13 @@ describe("consumer authorization cancellation", () => {
     }));
     mocks.getCurrentSession.mockResolvedValue({
       subject: { subjectId: "22222222-2222-4222-8222-222222222222" },
+      session: { sessionId: "browser-session" },
     });
     mocks.createConsumerAuthorizationCode.mockResolvedValue("code-value");
 
-    await expect(approveConsumerAuthorizationAction(legacyAuthorizationForm())).rejects.toThrow(
+    const form = legacyAuthorizationForm();
+    form.set("expected_subject_id", "22222222-2222-4222-8222-222222222222");
+    await expect(approveConsumerAuthorizationAction(form)).rejects.toThrow(
       `redirect:https://visitoring.example/auth/perminister/callback?code=code-value&state=${state}`,
     );
     expect(mocks.createConsumerAuthorizationCode).toHaveBeenCalledWith(
@@ -116,6 +132,9 @@ describe("consumer authorization cancellation", () => {
       "c".repeat(43),
       null,
       "https://visitoring.example/auth/perminister/callback",
+      null,
+      null,
+      clientId,
       null,
     );
   });

@@ -161,6 +161,15 @@ describe("consumer OIDC authorization requests", () => {
     expect(query.get("prompt")).toBe("login");
   });
 
+  it("accepts and preserves account selection without accepting duplicate prompts", () => {
+    const params = request({ prompt: "select_account" });
+    const parsed = parseConsumerAuthorizationRequest(params, client);
+    expect(parsed?.prompt).toBe("select_account");
+    expect(new URLSearchParams(consumerAuthorizationQuery(parsed!)).get("prompt")).toBe("select_account");
+    params.append("prompt", "login");
+    expect(parseConsumerAuthorizationRequest(params, client)).toBeNull();
+  });
+
   it("accepts the old code request only when temporary compatibility is enabled", () => {
     const params = legacyRequest();
     expect(parseConsumerAuthorizationRequest(params, legacyClient)).toBeNull();

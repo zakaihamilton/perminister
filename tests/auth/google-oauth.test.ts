@@ -56,7 +56,7 @@ const next = `/oauth/authorize?${new URLSearchParams({
   code_challenge_method: "S256",
 })}`;
 
-function setLoginState(returnTo = next) {
+function setLoginState(returnTo = next, startedAt?: number) {
   const value = Buffer.from(JSON.stringify({
     state,
     nonce,
@@ -64,6 +64,7 @@ function setLoginState(returnTo = next) {
     redirectUri: "https://identity.example/auth/google/callback",
     next: returnTo,
     invitationToken: "",
+    startedAt,
   })).toString("base64url");
   mocks.cookieGet.mockReturnValue({ value });
 }
@@ -105,6 +106,21 @@ afterEach(() => {
 });
 
 describe("Google OAuth consumer return", () => {
+  it("rejects a stale Google sign-in when fresh login was requested", async () => {
+    const startedAt = Math.floor(Date.now() / 1000);
+    setLoginState(`${next}&prompt=login`, startedAt);
+    mocks.verify.mockResolvedValue({ payload: {
+      sub: "google-sub", email: "user@example.com", email_verified: true, nonce, auth_time: startedAt - 3600,
+    } });
+    const response = await handleGoogleLoginCallback(request({ state, code: "code" }));
+    const location = new URL(response.headers.get("location")!);
+    expect(location.pathname).toBe("/login");
+    expect(location.searchParams.get("error")).toBe("fresh_login");
+    expect(location.searchParams.get("next")).toBe(`${next}&prompt=login`);
+    expect(mocks.signIn).not.toHaveBeenCalled();
+    expect(mocks.createSession).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["link-required", new mocks.LinkRequired(), "google_link_required"],
     ["paused", new mocks.SignupPaused(), "google_signup_paused"],

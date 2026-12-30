@@ -12,6 +12,7 @@ import { federatedOidcLoginConfigured, federatedOidcLoginLabel } from "@/lib/aut
 
 const errorText: Record<string, string> = {
   credentials: "Email or password is incorrect.",
+  fresh_login: "The identity provider did not verify a recent sign-in. Use your Perminister password or sign in again with your provider.",
   throttled: "Too many sign-in requests. Please wait a while and try again.",
   request: "Your sign-in request could not be verified. Reload the page and try again.",
   unavailable: "Sign-in is unavailable right now. Check the storage configuration and try again.",
@@ -47,10 +48,10 @@ export default async function LoginPage({ searchParams }: AuthPageProps) {
   const consumerLogin = Boolean(authorization && client);
   const presentation = consumerLogin && client ? getConsumerAuthPresentation(client.productId) : null;
   const current = await getCurrentSession();
-  const promptLogin = Boolean(
-    next && new URL(next, "https://perminister.invalid").searchParams.get("prompt") === "login",
-  );
-  if (current && !promptLogin)
+  const prompt = next ? new URL(next, "https://perminister.invalid").searchParams.get("prompt") : null;
+  const promptLogin = prompt === "login";
+  const selectAccount = prompt === "select_account";
+  if (current && !promptLogin && !selectAccount)
     redirect(postLoginDestination(next, params.invitationToken ?? ""));
   const invitationToken = params.invitationToken ?? "";
   const googleLoginEnabled = Boolean(process.env.GOOGLE_CLIENT_ID?.trim());
@@ -65,8 +66,8 @@ export default async function LoginPage({ searchParams }: AuthPageProps) {
     <AuthPageFrame presentation={presentation}>
       <header className="auth-heading login-heading">
         <p className="eyebrow">Account access</p>
-        <h1 id="login-title">Sign in to Perminister</h1>
-        <p>Sign in to manage your organizations, products, and access.</p>
+        <h1 id="login-title">{selectAccount ? "Choose an account" : "Sign in to Perminister"}</h1>
+        <p>{selectAccount ? "Sign in with the account you want to use for this product." : "Sign in to manage your organizations, products, and access."}</p>
       </header>
       <AuthCard className="auth-card" aria-labelledby="login-title">
         <AuthPageFeedback
@@ -80,6 +81,15 @@ export default async function LoginPage({ searchParams }: AuthPageProps) {
               : undefined
           }
         />
+        {selectAccount && authorization && current ? (
+          <form action="/login/continue" method="post" className="auth-account-context">
+            <input type="hidden" name="next" value={next ?? ""} />
+            <input type="hidden" name="expected_subject_id" value={current.subject.subjectId} />
+            <button className="button button-secondary" type="submit">
+              Continue as {current.subject.primaryEmail ?? "your current account"}
+            </button>
+          </form>
+        ) : null}
         <form action="/login/submit" method="post" className="auth-form">
           {next ? <input type="hidden" name="next" value={next} /> : null}
           {promptLogin ? <input type="hidden" name="prompt" value="login" /> : null}

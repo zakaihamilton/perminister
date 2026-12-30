@@ -40,6 +40,9 @@ import type { AuthObjectClient } from "./object-client";
 import { storageBackendFromEnv } from "./object-client";
 import { createPostgresJsonObjectClientFromEnv } from "./postgres-client";
 import { SpacesRateLimitStore } from "./rate-limit-store";
+import { ProtectedAuthObjects } from "./protected-objects";
+import { createSecurityS3 } from "./security-s3.mjs";
+import { validSecurityWriterId } from "./security-state-format.mjs";
 import {
   createS3CompatibleClientConfigFromEnv,
   createSpacesClientConfigFromEnv,
@@ -486,6 +489,35 @@ export class SpacesAuthStore {
   }
 
   async writeRecord(inputRecord: AuthRecord): Promise<void> {
+    await this.writeRecordInternal(inputRecord);
+  }
+
+  private securityStateKey(path: string): string {
+    if (!/^[a-z0-9-]+(?:\/[a-zA-Z0-9-]+)*\.json$/.test(path)) {
+      throw new Error("Invalid security state path.");
+    }
+    return `security/app/${path}`;
+  }
+
+  readSecurityState<Value>(path: string): Promise<Value | null> {
+    return this.s3.readJson<Value>(this.securityStateKey(path));
+  }
+
+  writeSecurityState(path: string, value: unknown): Promise<void> {
+    assertNoPlaintextSecrets(value);
+    return this.s3.writeJson(this.securityStateKey(path), value);
+  }
+
+  deleteSecurityState(path: string): Promise<void> {
+    return this.s3.deleteObjectAtKey(this.securityStateKey(path));
+  }
+
+  async listSecurityStatePaths(): Promise<string[]> {
+    const prefix = "security/app/";
+    return (await this.s3.listKeys(prefix)).map((key) => key.slice(prefix.length));
+  }
+
+  private async writeRecordInternal(inputRecord: AuthRecord): Promise<void> {
     const record = lowercaseScopeIdentifiersInRecord(inputRecord) as AuthRecord;
     if (record.schemaVersion !== 1) throw new Error("Unsupported auth record schema version");
     assertOpaqueId(authRecordId(record));
@@ -665,7 +697,8 @@ export class SpacesAuthStore {
             wrapRecord(grant as AuthRecordFor<Kind>),
           );
         }
-        return isAuthRecord(record, kind) ? [wrapRecord(record as AuthRecordFor<Kind>)] : [];
+        if (!isAuthRecord(record, kind)) return [];
+        return [wrapRecord(record as AuthRecordFor<Kind>)];
       },
     );
     return records.flat();
@@ -721,7 +754,12 @@ export function createSpacesAuthStoreFromEnv(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): SpacesAuthStore {
   const backend = storageBackendFromEnv(env);
+  const protection = env.PERMINISTER_RECOVERY_PROTECTION?.trim() || "false";
+  if (protection !== "true" && protection !== "false") {
+    throw new Error("PERMINISTER_RECOVERY_PROTECTION must be true or false.");
+  }
   if (backend === "postgres") {
+    if (protection === "true") throw new Error("S3 recovery protection requires an object storage backend.");
     return new SpacesAuthStore({
       objectClient: createPostgresJsonObjectClientFromEnv(env),
       identityIndexSecret: env.PERMINISTER_IDENTITY_INDEX_SECRET?.trim() ?? "",
@@ -732,13 +770,16 @@ export function createSpacesAuthStoreFromEnv(
     backend === "spaces"
       ? createSpacesClientConfigFromEnv(env)
       : createS3CompatibleClientConfigFromEnv(env);
+  const primary = new SpacesS3Client({ ...config, readOnly: config.readOnly, putPrivateAcl: backend === "spaces" });
+  const writerId = env.PERMINISTER_SECURITY_WRITER_ID?.trim();
+  if (protection === "true" && !config.readOnly && !validSecurityWriterId(writerId)) {
+    throw new Error("A protected writable runtime requires a unique recovery writer ID.");
+  }
+  const protectedStorage = protection === "true" ? createSecurityS3(env, config.bucket) : null;
   return new SpacesAuthStore({
-    client: config.client,
-    bucket: config.bucket,
+    objectClient: protectedStorage
+      ? new ProtectedAuthObjects(primary, protectedStorage.authority, protectedStorage.key, writerId)
+      : primary,
     identityIndexSecret: config.identityIndexSecret,
-    readOnly: config.readOnly,
-    ...(backend === "s3"
-      ? { objectClient: new SpacesS3Client({ ...config, putPrivateAcl: false }) }
-      : {}),
   });
 }

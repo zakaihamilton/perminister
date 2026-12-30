@@ -19,6 +19,7 @@
     "openapi:generate": "node scripts/generate-openapi.mjs",
     "benchmark:auth": "vitest run tests/auth/storage-history-benchmark.test.ts --reporter=verbose",
     "storage:rebuild-indexes": "node scripts/rebuild-spaces-indexes.mjs",
+    "security:recovery": "node scripts/security-recovery-state.mjs",
     "db:migrate:postgres": "node scripts/migrate-postgres.mjs",
     "lint": "biome lint .",
     "format": "biome format --write .",

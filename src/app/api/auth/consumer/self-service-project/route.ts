@@ -66,6 +66,7 @@ export const POST = withApiRoutePerformance(
           context.client.productId,
           organizationId,
           resourceId,
+          context.current.session.mfaVerifiedAt,
         );
       }
       return Response.json(

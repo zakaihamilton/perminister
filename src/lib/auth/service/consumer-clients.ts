@@ -20,6 +20,12 @@ import {
 } from "../domain";
 import { authMutationQueue } from "../mutation-queue";
 import {
+  getClientSecurityPolicy,
+  getClientSecurityPolicyForManagement,
+  parseSecurityPolicy,
+  saveClientSecurityPolicy,
+} from "../security/mfa";
+import {
   normalizeOAuthRedirectUriList,
   normalizeOAuthUri,
   normalizeOAuthUriList,
@@ -541,6 +547,77 @@ async function withConsumerClientManager<Result>(
       return operation(actor, normalizedProductId);
     }),
   );
+}
+
+export async function manageConsumerClientSecurityPolicy(
+  actorId: SubjectId,
+  organizationId: string,
+  productId: string,
+  clientId: string,
+  policy?: unknown,
+) {
+  assertOpaqueId(clientId);
+  return withConsumerClientManager(actorId, organizationId, productId, async (_actor, normalized) => {
+    const found = await requireManagedConsumerClientUnlocked(
+      organizationId, normalized, clientId, true, "Choose an active application client for this product.",
+    );
+    if (policy !== undefined) {
+      const validated = parseSecurityPolicy(policy);
+      for (const callbackUri of [validated.invitationCallbackUri, validated.invitationVerificationUri]) {
+        if (!callbackUri) continue;
+        const origins = new Set([
+          ...(found.record.appOrigin ? [new URL(found.record.appOrigin).origin] : []),
+          ...(found.record.redirectUris ?? []).filter((uri) => !uri.includes("*")).map((uri) => new URL(uri).origin),
+        ]);
+        if (!origins.has(new URL(callbackUri).origin)) {
+          throw new Error("The invitation callback must use a registered application origin.");
+        }
+      }
+      const publisher = await consumerClientPublisherProductUnlocked(organizationId, normalized);
+      if (found.record.organizationId !== publisher.organizationId) {
+        throw new Error("Only the publisher can manage this client's security policy.");
+      }
+      // Mark the publisher before installing a policy so API keys cannot bypass it.
+      // The marker remains set after policy changes and follows publisher transfers.
+      if (!publisher.hasManagedClientSecurityPolicy) {
+        await persistRecord(
+          { ...publisher, hasManagedClientSecurityPolicy: true, updatedAt: new Date().toISOString() },
+          "product.client-security-policy-enabled", { kind: "subject", subjectId: actorId },
+        );
+      }
+      if (!found.record.securityPolicyManaged && !found.record.securityPolicyPending) {
+        await persistRecord(
+          { ...found.record, securityPolicyPending: true, updatedAt: new Date().toISOString() },
+          "consumer-client.security-policy-pending", { kind: "subject", subjectId: actorId },
+        );
+      }
+      await saveClientSecurityPolicy(clientId, normalized, publisher.organizationId, validated, actorId);
+      if (!found.record.securityPolicyManaged) {
+        try {
+          const { securityPolicyPending: _pending, ...record } = found.record;
+          await persistRecord(
+            { ...record, securityPolicyManaged: true, updatedAt: new Date().toISOString() },
+            "consumer-client.security-policy-enabled", { kind: "subject", subjectId: actorId },
+          );
+        } catch {
+          throw new PolicySavedReconciliationError();
+        }
+      }
+      return validated;
+    }
+    // Missing managed policies remain closed to runtime access. Managers can
+    // repair them after fresh MFA verification.
+    if (found.record.securityPolicyPending || found.record.securityPolicyManaged) {
+      return getClientSecurityPolicyForManagement(clientId);
+    }
+    return getClientSecurityPolicy(clientId);
+  });
+}
+
+export class PolicySavedReconciliationError extends Error {
+  constructor() {
+    super("The policy was saved, but the client record requires reconciliation.");
+  }
 }
 
 export async function createConsumerClient(

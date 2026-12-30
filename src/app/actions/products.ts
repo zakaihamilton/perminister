@@ -3,6 +3,7 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { consumeProductLookupRateLimit } from "@/lib/auth/coordination";
+import { ProductMfaRequiredError } from "@/lib/auth/service/product-security";
 import type { ProductVisibility, SubjectId } from "@/lib/auth/domain";
 import {
   archiveOrganizationProduct,
@@ -136,9 +137,12 @@ export async function createOrganizationProductAction(formData: FormData): Promi
       description: firstValue(formData, "description"),
       websiteUrl: firstValue(formData, "websiteUrl"),
       iconUrl: firstValue(formData, "iconUrl"),
-    });
+    }, current.session.sessionId);
     productId = product.productId;
   } catch (error) {
+    if (error instanceof ProductMfaRequiredError) {
+      redirect(`/security/verify-product?clientId=${encodeURIComponent(error.clientId)}&organizationId=${encodeURIComponent(organizationId)}`);
+    }
     const message = encodeURIComponent(publicActionError(error));
     redirect(`/dashboard/${organizationId}/products/new?error=${message}`);
   }
@@ -181,8 +185,12 @@ export async function addPublicProductAction(formData: FormData): Promise<void> 
       current.subject.subjectId,
       organizationId,
       firstValue(formData, "sourceProductRecordId"),
+      current.session.sessionId,
     );
   } catch (error) {
+    if (error instanceof ProductMfaRequiredError) {
+      redirect(`/security/verify-product?clientId=${encodeURIComponent(error.clientId)}&organizationId=${encodeURIComponent(organizationId)}`);
+    }
     redirect(
       `/dashboard/${organizationId}/products?error=${encodeURIComponent(publicActionError(error))}`,
     );
