@@ -9,7 +9,9 @@ import {
   randomUUID,
   timingSafeEqual,
 } from "node:crypto";
-import { securityDatabase, securityLedgerInitialized } from "./database";
+import { assertOpaqueId } from "../domain";
+import { authMutationQueue } from "../mutation-queue";
+import { store } from "../service/persistence";
 
 export interface ClientSecurityPolicy {
   requireMfa: boolean;
@@ -46,12 +48,6 @@ export function parseSecurityPolicy(value: unknown): ClientSecurityPolicy {
     freshSeconds: Number(policy.freshSeconds),
     onboarding: policy.onboarding,
   };
-}
-
-function requireDatabase() {
-  const database = securityDatabase();
-  if (!database) throw new Error("The independent security database is not configured.");
-  return database;
 }
 
 function encryptionKey(): Buffer {
@@ -112,93 +108,99 @@ function recoveryHash(code: string): string {
   return createHash("sha256").update(code).digest("hex");
 }
 
+type Factor = {
+  encryptedFactor: string;
+  recoveryHashes: string[];
+  lastStep: number;
+  failures: number;
+  blockedUntil: number;
+};
+type Enrollment = {
+  subjectId: string;
+  encryptedFactor: string;
+  expiresAt: number;
+  failures: number;
+};
+type PolicyEntry = {
+  productId: string;
+  organizationId: string;
+  policy: ClientSecurityPolicy;
+  audit: Array<{ actorSubjectId: string; changedAt: string; previous: ClientSecurityPolicy | null; next: ClientSecurityPolicy }>;
+};
+
+function statePath(group: string, id: string): string {
+  assertOpaqueId(id);
+  return "mfa/" + group + "/" + id + ".json";
+}
+
+function proofPath(sessionId: string, clientId: string): string {
+  assertOpaqueId(sessionId);
+  assertOpaqueId(clientId);
+  return "mfa/proofs/" + sessionId + "-" + clientId + ".json";
+}
+
 export async function consumeSecurityPasswordAttempt(subjectId: string, purpose: string): Promise<boolean> {
-  if (!(await securityLedgerInitialized())) return false;
-  const result = await requireDatabase().query(
-    `INSERT INTO perminister_security_attempts (bucket, attempts, window_ends_at)
-     VALUES ($1, 1, clock_timestamp() + interval '15 minutes')
-     ON CONFLICT (bucket) DO UPDATE SET
-       attempts = CASE WHEN perminister_security_attempts.window_ends_at <= clock_timestamp()
-         THEN 1 ELSE perminister_security_attempts.attempts + 1 END,
-       window_ends_at = CASE WHEN perminister_security_attempts.window_ends_at <= clock_timestamp()
-         THEN clock_timestamp() + interval '15 minutes' ELSE perminister_security_attempts.window_ends_at END
-     WHERE perminister_security_attempts.window_ends_at <= clock_timestamp()
-       OR perminister_security_attempts.attempts < 10
-     RETURNING bucket`,
-    [`${purpose}:${subjectId}`],
-  );
-  return Boolean(result.rowCount);
+  assertOpaqueId(subjectId);
+  if (!/^[a-z-]{1,40}$/.test(purpose)) throw new Error("Invalid attempt purpose.");
+  return authMutationQueue.run(async () => {
+    const path = "mfa/attempts/" + purpose + "-" + subjectId + ".json";
+    const now = Date.now();
+    const previous = await store().readSecurityState<{ count: number; until: number }>(path);
+    const current = previous && previous.until > now ? previous : { count: 0, until: now + 15 * 60_000 };
+    if (current.count >= 10) return false;
+    await store().writeSecurityState(path, { ...current, count: current.count + 1 });
+    return true;
+  });
+}
+
+function policyPath(clientId: string): string {
+  assertOpaqueId(clientId);
+  return "policies/" + clientId + ".json";
 }
 
 export async function getClientSecurityPolicy(clientId: string, required = false): Promise<ClientSecurityPolicy> {
-  const database = securityDatabase();
-  if (!database) {
-    if (required) throw new Error("The independent security database is not configured.");
-    return { ...DEFAULT_SECURITY_POLICY, sensitiveActions: [] };
+  const entry = await store().readSecurityState<PolicyEntry>(policyPath(clientId));
+  if (entry) return parseSecurityPolicy(entry.policy);
+  if (required) throw new Error("The client security policy is unavailable.");
+  const client = await store().readRecord("consumer-client", clientId);
+  if (client?.record.securityPolicyManaged || client?.record.securityPolicyPending) {
+    throw new Error("The client security policy is unavailable.");
   }
-  const result = await database.query<{ policy: unknown }>(
-    "SELECT policy FROM perminister_security_policies WHERE client_id = $1",
-    [clientId],
-  );
-  if ((result.rows[0] || required) && !(await securityLedgerInitialized())) {
-    throw new Error("The security ledger is not initialized.");
-  }
-  if (!result.rows[0] && required) throw new Error("The client security policy is unavailable.");
-  return result.rows[0] ? parseSecurityPolicy(result.rows[0].policy) : { ...DEFAULT_SECURITY_POLICY, sensitiveActions: [] };
+  return { ...DEFAULT_SECURITY_POLICY, sensitiveActions: [] };
 }
 
+// A missing managed policy can be repaired by an authorized manager after MFA.
+export async function getClientSecurityPolicyForManagement(clientId: string): Promise<ClientSecurityPolicy> {
+  const entry = await store().readSecurityState<PolicyEntry>(policyPath(clientId));
+  return entry ? parseSecurityPolicy(entry.policy) : {
+    ...DEFAULT_SECURITY_POLICY, requireMfa: true, sensitiveActions: [],
+  };
+}
+
+// Called while holding the auth mutation queue.
 export async function saveClientSecurityPolicy(
   clientId: string, productId: string, organizationId: string, value: unknown, actorId: string,
 ): Promise<void> {
   const policy = parseSecurityPolicy(value);
-  if (!(await securityLedgerInitialized())) throw new Error("Initialize the security ledger first.");
   encryptionKey();
-  const client = await requireDatabase().connect();
-  try {
-    await client.query("BEGIN");
-    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 2))", [clientId]);
-    const previous = await client.query<{ policy: unknown }>(
-      "SELECT policy FROM perminister_security_policies WHERE client_id = $1", [clientId],
-    );
-    await client.query(
-      `INSERT INTO perminister_security_policies (client_id, product_id, organization_id, policy) VALUES ($1, $2, $3, $4::jsonb)
-       ON CONFLICT (client_id) DO UPDATE SET product_id = EXCLUDED.product_id,
-         organization_id = EXCLUDED.organization_id, policy = EXCLUDED.policy`,
-      [clientId, productId, organizationId, JSON.stringify(policy)],
-    );
-    await client.query(
-      `INSERT INTO perminister_security_policy_audit
-       (event_id, client_id, actor_subject_id, previous_policy, next_policy)
-       VALUES ($1, $2, $3, $4::jsonb, $5::jsonb)`,
-      [randomUUID(), clientId, actorId, previous.rows[0] ? JSON.stringify(previous.rows[0].policy) : null, JSON.stringify(policy)],
-    );
-    await client.query("COMMIT");
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+  const path = policyPath(clientId);
+  const previous = await store().readSecurityState<PolicyEntry>(path);
+  const audit = [...(previous?.audit ?? []), {
+    actorSubjectId: actorId, changedAt: new Date().toISOString(), previous: previous?.policy ?? null, next: policy,
+  }];
+  await store().writeSecurityState(path, { productId, organizationId, policy, audit } satisfies PolicyEntry);
 }
 
+// Called while holding the auth mutation queue.
 export async function updatePolicyPublisher(clientId: string, organizationId: string): Promise<void> {
-  const database = securityDatabase();
-  if (!database || !(await securityLedgerInitialized())) return;
-  await database.query(
-    "UPDATE perminister_security_policies SET organization_id = $2 WHERE client_id = $1",
-    [clientId, organizationId],
-  );
+  const path = policyPath(clientId);
+  const previous = await store().readSecurityState<PolicyEntry>(path);
+  if (previous) await store().writeSecurityState(path, { ...previous, organizationId });
 }
 
 export async function getMfaProof(sessionId: string, clientId: string): Promise<string | null> {
-  const database = securityDatabase();
-  if (!database) return null;
-  const result = await database.query<{ verified_at: Date }>(
-    `SELECT verified_at FROM perminister_security_proofs
-     WHERE browser_session_id = $1 AND client_id = $2`,
-    [sessionId, clientId],
-  );
-  return result.rows[0]?.verified_at.toISOString() ?? null;
+  const proof = await store().readSecurityState<{ verifiedAt: string }>(proofPath(sessionId, clientId));
+  return proof?.verifiedAt ?? null;
 }
 
 export function isFreshMfa(proof: string | null | undefined, seconds: number): boolean {
@@ -207,112 +209,70 @@ export function isFreshMfa(proof: string | null | undefined, seconds: number): b
 }
 
 export async function beginMfaEnrollment(sessionId: string, subjectId: string): Promise<string> {
-  const database = requireDatabase();
-  if (!(await securityLedgerInitialized())) throw new Error("Initialize the security ledger first.");
-  const secret = randomBytes(20);
-  const result = await database.query(
-    `INSERT INTO perminister_security_enrollments
-       (browser_session_id, subject_id, encrypted_secret, expires_at)
-     SELECT $1, $2, $3, clock_timestamp() + interval '10 minutes'
-     WHERE NOT EXISTS (SELECT 1 FROM perminister_security_factors WHERE subject_id = $2)
-     ON CONFLICT (browser_session_id) DO UPDATE SET
-       subject_id = EXCLUDED.subject_id, encrypted_secret = EXCLUDED.encrypted_secret,
-       expires_at = EXCLUDED.expires_at, failures = 0`,
-    [sessionId, subjectId, encryptSecret(secret, subjectId)],
-  );
-  if (!result.rowCount) throw new Error("An authenticator is already enrolled.");
-  return base32(secret);
+  return authMutationQueue.run(async () => {
+    const factor = statePath("factors", subjectId);
+    if (await store().readSecurityState(factor)) throw new Error("An authenticator is already enrolled.");
+    const secret = randomBytes(20);
+    const enrollment: Enrollment = {
+      subjectId, encryptedFactor: encryptSecret(secret, subjectId), expiresAt: Date.now() + 10 * 60_000, failures: 0,
+    };
+    await store().writeSecurityState(statePath("enrollments", sessionId), enrollment);
+    return base32(secret);
+  });
 }
 
 export async function hasMfaFactor(subjectId: string): Promise<boolean> {
-  const result = await requireDatabase().query(
-    "SELECT 1 FROM perminister_security_factors WHERE subject_id = $1", [subjectId],
-  );
-  return Boolean(result.rowCount);
+  return Boolean(await store().readSecurityState(statePath("factors", subjectId)));
 }
 
 export async function verifyMfa(
-  sessionId: string,
-  subjectId: string,
-  clientId: string,
-  code: string,
-  enroll: boolean,
+  sessionId: string, subjectId: string, clientId: string, code: string, enroll: boolean,
 ): Promise<{ recoveryCodes?: string[] } | null> {
-  if (!(await securityLedgerInitialized())) throw new Error("Initialize the security ledger first.");
-  const client = await requireDatabase().connect();
-  try {
-    await client.query("BEGIN");
-    // Serialize enrollment and verification across all application instances.
-    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [subjectId]);
-    const factor = await client.query<{
-      encrypted_secret: string; recovery_hashes: string[]; last_step: string;
-      failures: number; blocked_until: Date | null;
-    }>("SELECT * FROM perminister_security_factors WHERE subject_id = $1 FOR UPDATE", [subjectId]);
+  // Object storage requires the existing single writer. The queue also coordinates
+  // across processes when the primary backend is PostgreSQL.
+  return authMutationQueue.run(async () => {
+    const factorPath = statePath("factors", subjectId);
+    const enrollmentPath = statePath("enrollments", sessionId);
+    const targetProof = proofPath(sessionId, clientId);
+    const factor = await store().readSecurityState<Factor>(factorPath);
     let recoveryCodes: string[] | undefined;
     if (enroll) {
-      if (factor.rows[0]) throw new Error("An authenticator is already enrolled.");
-      const pending = await client.query<{ encrypted_secret: string; failures: number }>(
-        `SELECT encrypted_secret, failures FROM perminister_security_enrollments
-         WHERE browser_session_id = $1 AND subject_id = $2 AND expires_at > clock_timestamp()
-         FOR UPDATE`,
-        [sessionId, subjectId],
-      );
-      if (!pending.rows[0] || pending.rows[0].failures >= 5) throw new Error("Enrollment expired.");
-      const step = matchingStep(decryptSecret(pending.rows[0].encrypted_secret, subjectId), code, -1);
+      if (factor) throw new Error("An authenticator is already enrolled.");
+      const pending = await store().readSecurityState<Enrollment>(enrollmentPath);
+      if (!pending || pending.subjectId !== subjectId || pending.expiresAt <= Date.now() || pending.failures >= 5) {
+        throw new Error("Enrollment expired.");
+      }
+      const step = matchingStep(decryptSecret(pending.encryptedFactor, subjectId), code, -1);
       if (step === null) {
-        await client.query(
-          "UPDATE perminister_security_enrollments SET failures = failures + 1 WHERE browser_session_id = $1",
-          [sessionId],
-        );
-        await client.query("COMMIT");
+        await store().writeSecurityState(enrollmentPath, { ...pending, failures: pending.failures + 1 });
         return null;
       }
       recoveryCodes = Array.from({ length: 10 }, () => randomBytes(16).toString("hex"));
-      await client.query(
-        `INSERT INTO perminister_security_factors
-         (subject_id, encrypted_secret, recovery_hashes, last_step) VALUES ($1, $2, $3, $4)`,
-        [subjectId, pending.rows[0].encrypted_secret, recoveryCodes.map(recoveryHash), step],
-      );
-      await client.query("DELETE FROM perminister_security_enrollments WHERE subject_id = $1", [subjectId]);
+      await store().writeSecurityState(factorPath, {
+        encryptedFactor: pending.encryptedFactor, recoveryHashes: recoveryCodes.map(recoveryHash),
+        lastStep: step, failures: 0, blockedUntil: 0,
+      } satisfies Factor);
+      await store().deleteSecurityState(enrollmentPath);
     } else {
-      const current = factor.rows[0];
-      if (!current || (current.blocked_until && current.blocked_until.getTime() > Date.now())) {
-        await client.query("ROLLBACK");
-        return null;
-      }
-      const step = matchingStep(
-        decryptSecret(current.encrypted_secret, subjectId), code, Number(current.last_step),
-      );
+      if (!factor || factor.blockedUntil > Date.now()) return null;
+      const step = matchingStep(decryptSecret(factor.encryptedFactor, subjectId), code, factor.lastStep);
       const digest = /^[a-f0-9]{32}$/.test(code) ? recoveryHash(code) : "";
-      const recovery = digest && current.recovery_hashes.includes(digest);
+      const recovery = Boolean(digest && factor.recoveryHashes.includes(digest));
       if (step === null && !recovery) {
-        await client.query(
-          `UPDATE perminister_security_factors SET failures = failures + 1,
-           blocked_until = CASE WHEN failures + 1 >= 5 THEN clock_timestamp() + interval '15 minutes'
-             ELSE blocked_until END WHERE subject_id = $1`,
-          [subjectId],
-        );
-        await client.query("COMMIT");
+        const failures = factor.failures + 1;
+        await store().writeSecurityState(factorPath, {
+          ...factor, failures, blockedUntil: failures >= 5 ? Date.now() + 15 * 60_000 : factor.blockedUntil,
+        });
         return null;
       }
-      await client.query(
-        `UPDATE perminister_security_factors SET last_step = $2, recovery_hashes = $3,
-         failures = 0, blocked_until = NULL WHERE subject_id = $1`,
-        [subjectId, step ?? current.last_step, current.recovery_hashes.filter((hash) => hash !== digest)],
-      );
+      await store().writeSecurityState(factorPath, {
+        ...factor, lastStep: step ?? factor.lastStep,
+        recoveryHashes: factor.recoveryHashes.filter((hash) => hash !== digest), failures: 0, blockedUntil: 0,
+      });
     }
-    await client.query(
-      `INSERT INTO perminister_security_proofs (browser_session_id, client_id, verified_at)
-       VALUES ($1, $2, clock_timestamp()) ON CONFLICT (browser_session_id, client_id)
-       DO UPDATE SET verified_at = EXCLUDED.verified_at`,
-      [sessionId, clientId],
-    );
-    await client.query("COMMIT");
+    // Persist code consumption before issuing proof. A failed proof write consumes
+    // the code and fails closed.
+    await store().writeSecurityState(targetProof, { verifiedAt: new Date().toISOString() });
     return recoveryCodes ? { recoveryCodes } : {};
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 }

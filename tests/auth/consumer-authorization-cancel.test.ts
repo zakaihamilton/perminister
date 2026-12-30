@@ -10,6 +10,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/auth/security/mfa", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth/security/mfa")>()),
+  getClientSecurityPolicy: async () => ({ requireMfa: false, sensitiveActions: [], freshSeconds: 300, onboarding: "manual" }),
+  getMfaProof: async () => null,
+}));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("@/lib/auth/service", () => ({
   createConsumerAuthorizationCode: mocks.createConsumerAuthorizationCode,

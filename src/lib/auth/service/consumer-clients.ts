@@ -19,9 +19,9 @@ import {
   type SubjectId,
 } from "../domain";
 import { authMutationQueue } from "../mutation-queue";
-import { securityLedgerInitialized } from "../security/database";
 import {
   getClientSecurityPolicy,
+  getClientSecurityPolicyForManagement,
   parseSecurityPolicy,
   saveClientSecurityPolicy,
 } from "../security/mfa";
@@ -562,7 +562,6 @@ export async function manageConsumerClientSecurityPolicy(
       organizationId, normalized, clientId, true, "Choose an active application client for this product.",
     );
     if (policy !== undefined) {
-      if (!(await securityLedgerInitialized())) throw new Error("Initialize the security ledger first.");
       const validated = parseSecurityPolicy(policy);
       const publisher = await consumerClientPublisherProductUnlocked(organizationId, normalized);
       if (found.record.organizationId !== publisher.organizationId) {
@@ -596,13 +595,12 @@ export async function manageConsumerClientSecurityPolicy(
       }
       return validated;
     }
-    // A failed first save can be retried by an authorized manager. Runtime access
-    // still requires the policy while the pending marker is present.
-    if (found.record.securityPolicyPending && !found.record.securityPolicyManaged) {
-      if (!(await securityLedgerInitialized())) throw new Error("The security ledger is unavailable.");
-      return getClientSecurityPolicy(clientId);
+    // Missing managed policies remain closed to runtime access. Managers can
+    // repair them after fresh MFA verification.
+    if (found.record.securityPolicyPending || found.record.securityPolicyManaged) {
+      return getClientSecurityPolicyForManagement(clientId);
     }
-    return getClientSecurityPolicy(clientId, found.record.securityPolicyManaged === true);
+    return getClientSecurityPolicy(clientId);
   });
 }
 

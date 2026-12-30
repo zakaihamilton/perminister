@@ -645,73 +645,11 @@
         }
       }
     },
-    "/api/operations/security-ledger/initialize": {
+    "/api/operations/security-recovery/reset-after-restore": {
       "post": {
-        "operationId": "initializeSecurityLedger",
-        "summary": "Initialize the independent security ledger",
-        "description": "Same-origin browser request by a platform administrator during a maintenance window.",
-        "tags": [
-          "Security Operations"
-        ],
-        "security": [
-          {
-            "BrowserSession": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Ledger initialized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GenericJsonObject"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Error response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Error response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Error response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ]
-      }
-    },
-    "/api/operations/security-ledger/reconcile": {
-      "post": {
-        "operationId": "reconcileSecurityLedger",
-        "summary": "Restore current security snapshots after a primary-store restore",
-        "description": "Private maintenance runtime only. Keep normal writers stopped during reconciliation.",
+        "operationId": "resetSecurityAfterRestore",
+        "summary": "Invalidate sessions and reset MFA after a primary-store restore",
+        "description": "Private maintenance runtime only. Stop normal traffic and writers first. Review restored permissions and credentials before resuming.",
         "tags": [
           "Security Operations"
         ],
@@ -722,7 +660,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Reconciliation completed",
+            "description": "Reset completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -759,7 +697,7 @@
         ]
       }
     },
-    "/api/operations/security-ledger/reset-mfa": {
+    "/api/operations/security-recovery/reset-mfa": {
       "post": {
         "operationId": "resetSecurityMfa",
         "summary": "Reset an authenticator and revoke the subject's sessions",
@@ -789,16 +727,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GenericJsonObject"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Error response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }

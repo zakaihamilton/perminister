@@ -366,7 +366,7 @@ export interface ConsumerClientRecord {
   selfRegistrationEnabled: boolean;
   /** Explicit opt-in to deterministic personal project provisioning. */
   selfServiceProjectEnabled?: boolean;
-  /** This client has security policy stored in the independent security database. */
+  /** This client has security policy stored in the primary store. */
   securityPolicyManaged?: true;
   /** First policy installation is incomplete. Access fails closed until it is saved. */
   securityPolicyPending?: true;

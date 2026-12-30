@@ -20,10 +20,6 @@ vi.mock("server-only", () => ({}));
 vi.mock("../../src/lib/auth/storage/spaces", () => ({
   createSpacesAuthStoreFromEnv: () => mocks.store,
 }));
-vi.mock("../../src/lib/auth/security/database", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../src/lib/auth/security/database")>()),
-  securityLedgerInitialized: async () => true,
-}));
 vi.mock("../../src/lib/auth/security/mfa", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/lib/auth/security/mfa")>()),
   getClientSecurityPolicy: async (clientId: string, required: boolean) => {

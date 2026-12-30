@@ -363,27 +363,17 @@ export function buildOpenApiSpec(): OpenApiDocument {
           responses: { "200": jsonResponse("Enrollment or verification result", "#/components/schemas/GenericJsonObject"), "400": ERROR_RESPONSE, "401": ERROR_RESPONSE, "403": ERROR_RESPONSE, "503": ERROR_RESPONSE },
         },
       },
-      "/api/operations/security-ledger/initialize": {
+      "/api/operations/security-recovery/reset-after-restore": {
         post: {
-          operationId: "initializeSecurityLedger",
-          summary: "Initialize the independent security ledger",
-          description: "Same-origin browser request by a platform administrator during a maintenance window.",
-          tags: ["Security Operations"],
-          security: BROWSER_SECURITY,
-          responses: { "200": jsonResponse("Ledger initialized", "#/components/schemas/GenericJsonObject"), "401": ERROR_RESPONSE, "403": ERROR_RESPONSE, "503": ERROR_RESPONSE },
-        },
-      },
-      "/api/operations/security-ledger/reconcile": {
-        post: {
-          operationId: "reconcileSecurityLedger",
-          summary: "Restore current security snapshots after a primary-store restore",
-          description: "Private maintenance runtime only. Keep normal writers stopped during reconciliation.",
+          operationId: "resetSecurityAfterRestore",
+          summary: "Invalidate sessions and reset MFA after a primary-store restore",
+          description: "Private maintenance runtime only. Stop normal traffic and writers first. Review restored permissions and credentials before resuming.",
           tags: ["Security Operations"],
           security: RECOVERY_SECURITY,
-          responses: { "200": jsonResponse("Reconciliation completed", "#/components/schemas/GenericJsonObject"), "403": ERROR_RESPONSE, "503": ERROR_RESPONSE },
+          responses: { "200": jsonResponse("Reset completed", "#/components/schemas/GenericJsonObject"), "403": ERROR_RESPONSE, "503": ERROR_RESPONSE },
         },
       },
-      "/api/operations/security-ledger/reset-mfa": {
+      "/api/operations/security-recovery/reset-mfa": {
         post: {
           operationId: "resetSecurityMfa",
           summary: "Reset an authenticator and revoke the subject's sessions",
@@ -391,7 +381,7 @@ export function buildOpenApiSpec(): OpenApiDocument {
           tags: ["Security Operations"],
           security: RECOVERY_SECURITY,
           requestBody: jsonBody("#/components/schemas/GenericJsonObject"),
-          responses: { "200": jsonResponse("Authenticator reset", "#/components/schemas/GenericJsonObject"), "400": ERROR_RESPONSE, "403": ERROR_RESPONSE, "503": ERROR_RESPONSE },
+          responses: { "200": jsonResponse("Authenticator reset", "#/components/schemas/GenericJsonObject"), "403": ERROR_RESPONSE, "503": ERROR_RESPONSE },
         },
       },
       "/api/openapi.json": {

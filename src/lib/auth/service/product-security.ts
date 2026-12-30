@@ -10,8 +10,8 @@ async function productSecurityPolicies(productId: string, publisherId: string) {
     (client) => client.status === "active" && client.productId === productId &&
       client.organizationId === publisherId && (client.securityPolicyManaged || client.securityPolicyPending),
   ).sort((a, b) => a.consumerClientId.localeCompare(b.consumerClientId));
-  // A managed client must never silently fall back to the default policy when
-  // the independent database or its policy row is missing.
+  // A managed client must never silently fall back to the default policy
+  // when its policy record is missing.
   return Promise.all(clients.map(async (client) => ({
     clientId: client.consumerClientId,
     policy: await getClientSecurityPolicy(client.consumerClientId, true),

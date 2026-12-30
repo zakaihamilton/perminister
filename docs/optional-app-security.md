@@ -5,31 +5,20 @@ manager saves a policy. A client's policy is managed under **Products → App cl
 Security and onboarding**. For shared products, the publisher manages the policy. Product invitation
 verification applies to the publisher's installations of that product.
 
-## Provision the independent security store
+## Storage and setup
 
-1. Provision a separate PostgreSQL database with independent access controls, backups, and restore
-   procedures. Do not point it at the primary database or restore it to an earlier point when
-   restoring the primary store. Apply `db/security-ledger.sql` to this database using the normal
-   database migration process.
-2. Configure `PERMINISTER_SECURITY_DATABASE_URL` in every application runtime, including the writer
-   and read deployments. Once configured and initialized, also set
-   `PERMINISTER_SECURITY_DATABASE_REQUIRED=true` everywhere to fail closed if the URL is missing.
-   Keep the configuration consistent across deployments.
-3. Configure separate, randomly generated 32-byte base64 keys in
-   `PERMINISTER_SECURITY_RECORD_KEY` and `PERMINISTER_MFA_ENCRYPTION_KEY`. Store them in the secret
-   manager and keep protected recovery copies independently of application backups. The record key
-   is needed for reconciliation and future writes, and the MFA key is needed to verify authenticators.
-   Do not log or commit either key.
-4. Schedule a maintenance window with one writer and no concurrent mutations. An authenticated
-   platform administrator can send a same-origin `POST /api/operations/security-ledger/initialize`.
-   This creates an encrypted baseline of the current records and marks the ledger initialized.
-   Initialization can take time for large stores and fails if the baseline contains duplicate
-   identities. Review the existing store and take a backup first. Do not enable client policies
-   until initialization succeeds.
-5. Resume normal traffic and configure each desired client. Other clients remain on their defaults.
+Security settings, MFA factors, recovery-code hashes, and company bindings use the existing
+primary storage backend. No separate database, bucket, or ledger initialization is required.
 
-The independent store, backup retention, and secret management may incur additional infrastructure
-and operational costs. This implementation does not provision infrastructure or change billing.
+Configure `PERMINISTER_MFA_ENCRYPTION_KEY` as a randomly generated 32-byte base64 key in each
+runtime that saves policies or verifies or enrolls authenticators. Keep a protected recovery copy in the secret
+manager, separate from application backups. Never log or commit the key. A missing or invalid
+key prevents MFA enrollment and verification.
+
+For Spaces or S3, retain the existing single-writer deployment and prevent overlapping writers.
+All security mutations must go through that writer. PostgreSQL-backed installations use the
+existing primary-store mutation coordination. Deploy the writer and reader together, then enable
+policies only for the desired clients. Existing clients retain their default behavior.
 
 ## MFA and fresh verification
 
@@ -103,34 +92,36 @@ The client must already allow the user to sign in.
 
 ## Restoring and lost authenticators
 
-Keep the independent database current while restoring the primary store. Ledger entries contain
-encrypted snapshots and fingerprints. A primary write advances the independent record first.
-Mismatches fail closed, including when a write failed partway through. Security policies, MFA
-factors, used recovery codes, and company bindings live in the independent database.
+The primary backup can contain old sessions, passwords, permissions, policies, API keys, MFA
+factors, and unused recovery codes. There is no independent record of changes made after the
+backup. A restore can therefore resurrect revoked access or consumed codes. Perminister cannot
+detect a rollback automatically.
 
-For reconciliation, stop all normal writers and put the service in maintenance mode. On an isolated
-self-hosted writer with access to both stores and the record key, temporarily set
-`PERMINISTER_WRITER_MODE=true`, `PERMINISTER_ALLOW_SECURITY_RECONCILIATION=true`, and
-`PERMINISTER_SECURITY_RECOVERY_KEY` to a separate random secret of at least 32 characters. Send
-`POST /api/operations/security-ledger/reconcile` with that secret in the
-`x-perminister-security-recovery-key` header over a private authenticated connection. Keep secrets
-out of shell history and logs. The operation blocks normal record access while replaying the latest
-snapshots. It authenticates the snapshots, removes obsolete record locations and derived indexes,
-then replays and verifies the latest snapshots and identity indexes. Large stores can take significant
-time. If it fails, keep maintenance mode on, investigate, and retry. Remove the temporary
-recovery configuration before resuming traffic. The normal Vercel deployment cannot run this
-operation. The deployment's writer proxy and network controls may require a private maintenance
-instance.
+Before restoring, stop all normal traffic and writers. Restore into maintenance mode and keep it
+there until the following steps are complete.
 
-For a lost authenticator with no remaining recovery code, an authorized operator can use the same
-temporary maintenance configuration to POST `{"subjectId":"..."}` to
-`/api/operations/security-ledger/reset-mfa`. Verify the person's identity through the organization's
-approved process first. The reset invalidates all of that subject's sessions before deleting the
-factor and pending enrollments. The user must enroll again. Never expose the recovery endpoint or
-key publicly.
+1. On an isolated writer, temporarily set `PERMINISTER_WRITER_MODE=true` (or use the self-hosted
+   profile), `PERMINISTER_ALLOW_SECURITY_RECOVERY=true`, and
+   `PERMINISTER_SECURITY_RECOVERY_KEY` to a separate random secret of at least 32 characters.
+   The recovery endpoint is unavailable on Vercel. Restrict network access to the operator.
+2. Send `POST /api/operations/security-recovery/reset-after-restore` with the secret in the
+   `x-perminister-security-recovery-key` header over a private authenticated connection. This
+   increments every restored subject's authentication version and removes stored MFA factors,
+   recovery codes, pending enrollments, and verification proofs. Users must enroll again.
+   If it fails, keep traffic stopped and investigate before retrying.
+3. Independently review restored accounts, credentials, permissions, invitations, client policies,
+   and company bindings against authoritative records. Revoke or rotate restored API keys and
+   credentials that may have been revoked or changed since the backup. Disable accounts whose
+   current access or credentials cannot be established. The reset does not perform these reviews
+   or rotate API keys and passwords.
+4. Remove the temporary recovery settings and key. Resume traffic only after the review and
+   required credential rotations are complete.
 
-The ledger cannot detect a rollback of both stores together. Protect the independent database
-against rollback, maintain separate backups and monitoring, and investigate mismatches before
-resuming service. This implementation does not include automatic infrastructure provisioning,
-automatic global organization approval, external identity-provider reauthentication for enrollment,
-or push revocation notifications.
+For a lost authenticator, verify the person's identity through the organization's approved process.
+With the same private maintenance configuration, send
+`POST /api/operations/security-recovery/reset-mfa` with `{"subjectId":"..."}`. This invalidates
+that subject's sessions before removing their factor and pending enrollments. The user must
+enroll again. Never expose the recovery endpoint or key publicly.
+
+Keep secrets out of shell history and logs. The primary store and its backups still incur their
+usual costs, but this feature does not provision a separate storage service.
