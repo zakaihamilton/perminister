@@ -86,11 +86,11 @@ Set **Company onboarding** to **Allow company registration through the integrati
 The integration sends authenticated requests to `/api/auth/consumer/company`. For resource-bound
 sessions, configure and request `company:register` for POST and `company:read` for GET.
 
-- POST `{"externalId":"sky-company-id","name":"Company name"}` creates a pending organization
+- POST `{"externalId":"external-company-id","name":"Company name"}` creates a pending organization
   request for the signed-in, verified user and binds the external ID to it.
-- POST `{"externalId":"sky-company-id","organizationId":"existing-id"}` binds an already approved
+- POST `{"externalId":"external-company-id","organizationId":"existing-id"}` binds an already approved
   organization with the product installed. The caller must be its owner or administrator.
-- GET `?externalId=sky-company-id` returns the current status to an authorized member. Status can
+- GET `?externalId=external-company-id` returns the current status to an authorized member. Status can
   include `pending`, `approved`, `rejected`, or `setup_required`.
 
 External IDs are unique per client and repeated requests return the existing binding to authorized
