@@ -82,7 +82,7 @@ A single-session revocation does not revoke other sessions or the user's account
 
 ## Company registration
 
-Set **Company onboarding** to **Allow company registration through the integration** for the client.
+Set **Company onboarding** to **Integration registration** for the client.
 The integration sends authenticated requests to `/api/auth/consumer/company`. For resource-bound
 sessions, configure and request `company:register` for POST and `company:read` for GET.
 

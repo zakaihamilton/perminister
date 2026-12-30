@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useEffect, useState } from "react";
+import { CustomDropdown } from "@/components/custom-dropdown";
 import type { ClientSecurityPolicy } from "@/lib/auth/security/mfa";
 
 const initial: ClientSecurityPolicy = {
@@ -68,9 +69,9 @@ export function ClientSecurityPolicyForm({
         <div><h2>Security and onboarding</h2>
           <p>These settings apply to this app client.</p></div>
       </div>
-      <form className="auth-form" onSubmit={save}>
+      <form className="auth-form security-policy-form" onSubmit={save}>
         <div className="form-grid">
-          <label>
+          <label className="security-mfa-field">
             <input type="checkbox" checked={policy.requireMfa}
               onChange={(event) => setPolicy({ ...policy, requireMfa: event.target.checked })} />
             Require multifactor verification for app access
@@ -83,12 +84,14 @@ export function ClientSecurityPolicyForm({
             <input type="number" min={60} max={3600} required value={policy.freshSeconds}
               onChange={(event) => setPolicy({ ...policy, freshSeconds: Number(event.target.value) })} />
           </label>
-          <label>Company onboarding
-            <select value={policy.onboarding}
-              onChange={(event) => setPolicy({ ...policy, onboarding: event.target.value as ClientSecurityPolicy["onboarding"] })}>
-              <option value="manual">Manual</option>
-              <option value="integration">Allow company registration through the integration</option>
-            </select>
+          <label htmlFor="app-client-company-onboarding">Company onboarding
+            <CustomDropdown id="app-client-company-onboarding" aria-label="Company onboarding"
+              value={policy.onboarding}
+              onValueChange={(value) => setPolicy({ ...policy, onboarding: value as ClientSecurityPolicy["onboarding"] })}
+              options={[
+                { value: "manual", label: "Manual" },
+                { value: "integration", label: "Integration registration" },
+              ]} />
           </label>
           <label>Confirm your password
             <input name="password" type="password" autoComplete="current-password" required />
@@ -97,7 +100,9 @@ export function ClientSecurityPolicyForm({
             <input name="code" autoComplete="one-time-code" maxLength={32} />
           </label>
         </div>
-        <button className="button button-primary" disabled={!loaded || pending}>Save security settings</button>
+        <div className="consumer-client-edit-actions">
+          <button className="button button-primary" disabled={!loaded || pending}>Save security settings</button>
+        </div>
         {message ? <p role="status">{message}</p> : null}
       </form>
     </section>
