@@ -19,6 +19,12 @@ import {
   type SubjectId,
 } from "../domain";
 import { authMutationQueue } from "../mutation-queue";
+import { securityLedgerInitialized } from "../security/database";
+import {
+  getClientSecurityPolicy,
+  parseSecurityPolicy,
+  saveClientSecurityPolicy,
+} from "../security/mfa";
 import {
   normalizeOAuthRedirectUriList,
   normalizeOAuthUri,
@@ -541,6 +547,61 @@ async function withConsumerClientManager<Result>(
       return operation(actor, normalizedProductId);
     }),
   );
+}
+
+export async function manageConsumerClientSecurityPolicy(
+  actorId: SubjectId,
+  organizationId: string,
+  productId: string,
+  clientId: string,
+  policy?: unknown,
+) {
+  assertOpaqueId(clientId);
+  return withConsumerClientManager(actorId, organizationId, productId, async (_actor, normalized) => {
+    const found = await requireManagedConsumerClientUnlocked(
+      organizationId, normalized, clientId, true, "Choose an active application client for this product.",
+    );
+    if (policy !== undefined) {
+      if (!(await securityLedgerInitialized())) throw new Error("Initialize the security ledger first.");
+      const validated = parseSecurityPolicy(policy);
+      const publisher = await consumerClientPublisherProductUnlocked(organizationId, normalized);
+      if (found.record.organizationId !== publisher.organizationId) {
+        throw new Error("Only the publisher can manage this client's security policy.");
+      }
+      if (!found.record.securityPolicyManaged && !found.record.securityPolicyPending) {
+        await persistRecord(
+          { ...found.record, securityPolicyPending: true, updatedAt: new Date().toISOString() },
+          "consumer-client.security-policy-pending", { kind: "subject", subjectId: actorId },
+        );
+      }
+      await saveClientSecurityPolicy(clientId, normalized, publisher.organizationId, validated, actorId);
+      if (!found.record.securityPolicyManaged) {
+        try {
+          const { securityPolicyPending: _pending, ...record } = found.record;
+          await persistRecord(
+            { ...record, securityPolicyManaged: true, updatedAt: new Date().toISOString() },
+            "consumer-client.security-policy-enabled", { kind: "subject", subjectId: actorId },
+          );
+        } catch {
+          throw new PolicySavedReconciliationError();
+        }
+      }
+      return validated;
+    }
+    // A failed first save can be retried by an authorized manager. Runtime access
+    // still requires the policy while the pending marker is present.
+    if (found.record.securityPolicyPending && !found.record.securityPolicyManaged) {
+      if (!(await securityLedgerInitialized())) throw new Error("The security ledger is unavailable.");
+      return getClientSecurityPolicy(clientId);
+    }
+    return getClientSecurityPolicy(clientId, found.record.securityPolicyManaged === true);
+  });
+}
+
+export class PolicySavedReconciliationError extends Error {
+  constructor() {
+    super("The policy was saved, but the client record requires reconciliation.");
+  }
 }
 
 export async function createConsumerClient(

@@ -274,7 +274,7 @@ export async function acceptOrganizationInvitationAction(formData: FormData): Pr
   const token = firstValue(formData, "token");
   let organizationId: string;
   try {
-    organizationId = await acceptOrganizationInvitation(current.subject.subjectId, token);
+    organizationId = await acceptOrganizationInvitation(current.subject.subjectId, token, current.session.sessionId);
   } catch {
     redirect(`/accept-invitation?token=${encodeURIComponent(token)}&error=invalid`);
   }

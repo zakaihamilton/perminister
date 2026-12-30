@@ -17,6 +17,14 @@ import type {
 } from "../domain";
 import { assertOpaqueId, authRecordId } from "../domain";
 import { emailIdentityKey } from "../email-identity";
+import { securityLedgerInitialized } from "../security/database";
+import {
+  advanceSecurityRecord,
+  assertSecurityReconciliationActive,
+  assertSecurityRecordCurrent,
+  assertSecuritySnapshotCurrent,
+  currentSecuritySnapshot,
+} from "../security/record-ledger";
 import { SpacesEventStore } from "./event-store";
 import {
   assertNoPlaintextSecrets,
@@ -131,6 +139,9 @@ export class SpacesAuthStore {
     const value = await this.s3.readJson<unknown>(key);
     if (value === null) return null;
     const record = unwrapRecord(value);
+    if (record && typeof record === "object" && "kind" in record) {
+      await assertSecurityRecordCurrent(record as AuthRecord);
+    }
     if (kind === "membership" && isAuthRecord(record, "organization-membership")) {
       const grant = (record as OrganizationMembershipRecord).permissionGrants?.find(
         (candidate) => candidate.membershipId === id,
@@ -163,6 +174,7 @@ export class SpacesAuthStore {
       throw new Error(`Malformed product membership at ${key}`);
     }
     const membership = record as OrganizationMembershipRecord;
+    await assertSecurityRecordCurrent(membership);
     if (
       membership.organizationId !== organizationId ||
       membership.subjectId !== subjectId ||
@@ -230,6 +242,7 @@ export class SpacesAuthStore {
       const record = unwrapRecord(raw);
       if (!isAuthRecord(record, "organization-membership")) return null;
       const membership = record as OrganizationMembershipRecord;
+      await assertSecurityRecordCurrent(membership);
       return membership.organizationId === organizationId &&
         (productId === undefined || (membership.productId ?? null) === productId)
         ? membership
@@ -300,6 +313,7 @@ export class SpacesAuthStore {
         const record = unwrapRecord(value);
         if (!isAuthRecord(record, "organization-membership")) return null;
         const membership = record as OrganizationMembershipRecord;
+        await assertSecurityRecordCurrent(membership);
         return membership.organizationId === organizationId &&
           membership.subjectId === subjectId &&
           (membership.productId ?? "_catalog") === productPart
@@ -328,6 +342,7 @@ export class SpacesAuthStore {
       const record = unwrapRecord(value);
       if (!isAuthRecord(record, "api-key", apiKeyId)) return null;
       const apiKey = record as ApiKeyRecord;
+      await assertSecurityRecordCurrent(apiKey);
       return apiKey.owner.kind === "subject" && apiKey.owner.subjectId === subjectId
         ? apiKey
         : null;
@@ -404,6 +419,7 @@ export class SpacesAuthStore {
       const record = unwrapRecord(raw);
       if (!isAuthRecord(record, "product")) return null;
       const local = record as ProductRecord;
+      await assertSecurityRecordCurrent(local);
       const keyProductId = key.slice(prefix.length, -"/product.json".length);
       if (local.organizationId !== organizationId || local.productId !== keyProductId) return null;
       return local.sharedProductRef ? this.readProduct(organizationId, local.productId) : local;
@@ -422,6 +438,7 @@ export class SpacesAuthStore {
     const record = unwrapRecord(raw);
     if (!isAuthRecord(record, "product")) throw new Error(`Malformed product at ${key}`);
     const product = record as ProductRecord;
+    await assertSecurityRecordCurrent(product);
     if (product.organizationId !== organizationId || product.productId !== productId) {
       throw new Error(`Product identity does not match its S3 object at ${key}`);
     }
@@ -486,10 +503,82 @@ export class SpacesAuthStore {
   }
 
   async writeRecord(inputRecord: AuthRecord): Promise<void> {
+    await this.writeRecordInternal(inputRecord, false);
+  }
+
+  async restoreSecuritySnapshot(record: AuthRecord): Promise<void> {
+    // Only snapshots authenticated against the independent ledger may bypass
+    // the normal compare and advance operation during recovery.
+    await assertSecuritySnapshotCurrent(record);
+    await this.writeRecordInternal(record, true);
+  }
+
+  /** Remove obsolete locations and derived indexes before replaying the ledger. */
+  async prepareSecurityReconciliation(): Promise<void> {
+    await assertSecurityReconciliationActive();
+    const groups: Array<{ prefix: string; kinds: AuthRecordKind[] }> = [
+      { prefix: "orgs/", kinds: ["organization", "organization-membership", "product", "organization-invitation", "membership"] },
+      { prefix: "invitations/", kinds: ["organization-invitation"] },
+      { prefix: "subjects/", kinds: ["subject"] },
+      { prefix: "service-principals/", kinds: ["service-principal"] },
+      { prefix: "api-keys/", kinds: ["api-key"] },
+      { prefix: "consumer-clients/", kinds: ["consumer-client"] },
+      { prefix: "oauth-client-registrations/", kinds: ["oauth-client-registration"] },
+      { prefix: "consumer-authorization-codes/", kinds: ["consumer-authorization-code"] },
+      { prefix: "sessions/", kinds: ["session"] },
+      { prefix: "email-actions/", kinds: ["email-action"] },
+    ];
+    for (const { prefix, kinds } of groups) {
+      for (const key of await this.s3.listKeys(prefix)) {
+        const candidates = kinds.filter((kind) => isRecordListCandidate(kind, key));
+        if (!candidates.length) continue;
+        // Non-organization record directories contain only direct record objects.
+        if (prefix !== "orgs/" && key.slice(prefix.length).includes("/")) continue;
+        const raw = await this.s3.readJson<unknown>(key);
+        if (raw === null) continue;
+        const record = unwrapRecord(raw);
+        if (!candidates.some((kind) => isAuthRecord(record, kind)) || recordKey(record as AuthRecord) !== key) {
+          throw new Error("A security record has an unexpected storage location.");
+        }
+        const snapshot = await currentSecuritySnapshot(record as AuthRecord);
+        if (!snapshot || recordKey(snapshot) !== key) await this.s3.deleteObjectAtKey(key);
+      }
+    }
+    for (const prefix of ["by-id/", "by-email/", "by-external-identity/", "by-product-username/", "by-subject/", "by-organization-membership/"]) {
+      for (const key of await this.s3.listKeys(`${INDEX_ROOT}/${prefix}`)) {
+        if (key !== ORGANIZATION_MEMBERSHIP_INDEX_MANIFEST) await this.s3.deleteObjectAtKey(key);
+      }
+    }
+  }
+
+  async verifyRestoredSecuritySnapshot(record: AuthRecord): Promise<void> {
+    await assertSecurityReconciliationActive();
+    const key = recordKey(record);
+    const restored = unwrapRecord(await this.s3.readJson<unknown>(key));
+    if (!isAuthRecord(restored, record.kind, authRecordId(record))) {
+      throw new Error("A security record was not restored.");
+    }
+    await assertSecuritySnapshotCurrent(restored as AuthRecord);
+    const pointer = await this.s3.readJson<{ key?: unknown }>(identityIndexKey(record.kind, authRecordId(record)));
+    if (pointer?.key !== key) throw new Error("A security record index was not restored.");
+  }
+
+  private async writeRecordInternal(inputRecord: AuthRecord, restoring: boolean): Promise<void> {
     const record = lowercaseScopeIdentifiersInRecord(inputRecord) as AuthRecord;
     if (record.schemaVersion !== 1) throw new Error("Unsupported auth record schema version");
     assertOpaqueId(authRecordId(record));
     assertNoPlaintextSecrets(record);
+    // Advance the independent record first. A failed application write leaves a
+    // mismatch that blocks access until an operator reconciles it.
+    if (!restoring && await securityLedgerInitialized()) {
+      const atDestination = unwrapRecord(await this.s3.readJson<unknown>(recordKey(record)));
+      if (atDestination && typeof atDestination === "object" && "kind" in atDestination &&
+        (atDestination.kind !== record.kind || authRecordId(atDestination as AuthRecord) !== authRecordId(record))) {
+        throw new Error("The security record destination belongs to a different identity.");
+      }
+      const previous = await this.readRecord(record.kind, authRecordId(record));
+      await advanceSecurityRecord(record, previous?.record ?? null);
+    }
     if (record.kind === "subject" && record.deletedAt) {
       const previousValue = await this.s3.readJson<unknown>(recordKey(record));
       const previous = unwrapRecord(previousValue);
@@ -586,6 +675,14 @@ export class SpacesAuthStore {
       return;
     }
 
+    if (await securityLedgerInitialized()) {
+      const destination = unwrapRecord(await this.s3.readJson<unknown>(nextKey));
+      if (destination && typeof destination === "object" && "kind" in destination &&
+        (destination.kind !== next.kind || authRecordId(destination as AuthRecord) !== authRecordId(next))) {
+        throw new Error("The move destination belongs to a different security record.");
+      }
+    }
+
     // Prepare the destination object before moving its identity pointer. If a write fails,
     // the original object remains readable and a retry can safely overwrite this copy.
     await this.s3.writeJson(nextKey, next);
@@ -637,6 +734,7 @@ export class SpacesAuthStore {
 
   async listRecords<Kind extends AuthRecordKind>(
     kind: Kind,
+    rejectStandaloneGrants = false,
   ): Promise<VersionedRecord<AuthRecordFor<Kind>>[]> {
     const prefixes: Record<AuthRecordKind, string[]> = {
       organization: [`${OBJECT_PREFIX}orgs/`],
@@ -661,11 +759,17 @@ export class SpacesAuthStore {
         if (value === null) return [];
         const record = unwrapRecord(value);
         if (kind === "membership" && isAuthRecord(record, "organization-membership")) {
+          await assertSecurityRecordCurrent(record as OrganizationMembershipRecord);
           return ((record as OrganizationMembershipRecord).permissionGrants ?? []).map((grant) =>
             wrapRecord(grant as AuthRecordFor<Kind>),
           );
         }
-        return isAuthRecord(record, kind) ? [wrapRecord(record as AuthRecordFor<Kind>)] : [];
+        if (!isAuthRecord(record, kind)) return [];
+        if (rejectStandaloneGrants && record.kind === "membership") {
+          throw new Error("Migrate standalone permission grants before initializing the security ledger.");
+        }
+        await assertSecurityRecordCurrent(record as AuthRecord);
+        return [wrapRecord(record as AuthRecordFor<Kind>)];
       },
     );
     return records.flat();

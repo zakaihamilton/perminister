@@ -80,6 +80,7 @@ export const POST = withApiRoutePerformance(
         scope: session.oauthGrantScope ?? session.oauthScopes?.join(" ") ?? "",
         client_id: session.oauthClientId ?? client.clientId,
         sub: current.subject.subjectId,
+        sid: session.sessionId,
         aud: session.resource ? [session.resource] : [],
         iss: getOidcIssuer(),
         iat: issuedAt,

@@ -17,6 +17,7 @@ import {
 } from "../domain";
 import { authMutationQueue } from "../mutation-queue";
 import { withRequestPerformanceSpan } from "../performance";
+import { getClientSecurityPolicy, isFreshMfa } from "../security/mfa";
 import {
   createSessionActivityCookieValue,
   extractSessionIdFromToken,
@@ -165,8 +166,15 @@ export async function createConsumerSessionUnlocked(
     scopes: readonly string[];
     scope: string;
   },
+  mfaVerifiedAt?: string,
 ): Promise<{ session: SessionRecord; token: string }> {
   const subjectId = subject.subjectId;
+  const client = await loadRecord("consumer-client", clientId);
+  if (!client || client.record.status !== "active") throw new Error("Application client is unavailable.");
+  const securityPolicy = await getClientSecurityPolicy(clientId, !!(client.record.securityPolicyManaged || client.record.securityPolicyPending));
+  if (securityPolicy.requireMfa && !isFreshMfa(mfaVerifiedAt, securityPolicy.freshSeconds)) {
+    throw new Error("Multifactor verification is required.");
+  }
   requireVerifiedActiveSubject(subject, productId);
   if (requiresConsumerPasswordSetup(subject, productId)) {
     throw new Error("Required password setup is not complete.");
@@ -186,6 +194,7 @@ export async function createConsumerSessionUnlocked(
     ...(oauthBinding?.oauthClientId ? { oauthClientId: oauthBinding.oauthClientId } : {}),
     productId,
     productSessionVersion: productState.sessionVersion,
+    ...(mfaVerifiedAt ? { mfaVerifiedAt } : {}),
     ...(oauthBinding
       ? {
           resource: oauthBinding.resource,
@@ -265,6 +274,12 @@ export async function getSessionFromToken(
         !equalHex(record.verifierDigestHex, hashHex(token))
       )
         return null;
+      if (record.applicationClientId) {
+        const client = await loadRecord("consumer-client", record.applicationClientId);
+        if (!client || client.record.status !== "active") return null;
+        const policy = await getClientSecurityPolicy(record.applicationClientId, !!(client.record.securityPolicyManaged || client.record.securityPolicyPending));
+        if (policy.requireMfa && !record.mfaVerifiedAt) return null;
+      }
       if (record.oauthClientId) {
         const registeredClient = await loadRecord("oauth-client-registration", record.oauthClientId);
         if (!registeredClient || !isOAuthClientRegistrationActive(registeredClient.record)) {

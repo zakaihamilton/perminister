@@ -1,5 +1,7 @@
 import "server-only";
 
+import { getClientSecurityPolicy, isFreshMfa } from "../security/mfa";
+
 import {
   type ApiKeyId,
   assertOpaqueId,
@@ -16,6 +18,7 @@ import {
   store,
 } from "./persistence";
 import { getSessionFromToken } from "./sessions";
+import { isProductSensitiveAction } from "./product-security";
 import {
   consumerProductState,
   isEmailVerifiedOrExempt,
@@ -103,6 +106,7 @@ export async function authorizeApiKey(
   authorized: boolean;
   subjectId?: SubjectId;
   servicePrincipalId?: ServicePrincipalId;
+  stepUpRequired?: boolean;
 }> {
   const keyId = parseApiKeyId(token);
   const scope = requestScope(input);
@@ -127,6 +131,7 @@ export async function authorizeApiKey(
     ) {
       return { authorized: false };
     }
+    const policy = await getClientSecurityPolicy(applicationClientId);
     return authMutationQueue.run(async () => {
       const [organization, productMembership, hasProduct] = await Promise.all([
         loadApprovedOrganizationUnlocked(scope.organizationId),
@@ -141,6 +146,10 @@ export async function authorizeApiKey(
         return { authorized: false };
       }
       const authorized = productMembershipHasPermission(productMembership, scope, action);
+      if (authorized && policy.sensitiveActions.includes(action) &&
+        !isFreshMfa(currentSession.session.mfaVerifiedAt, policy.freshSeconds)) {
+        return { authorized: false, stepUpRequired: true };
+      }
       return authorized
         ? { authorized: true, subjectId: currentSession.subject.subjectId }
         : { authorized: false };
@@ -157,6 +166,10 @@ export async function authorizeApiKey(
     !keyScopeAllows(key.scope, scope)
   )
     return { authorized: false };
+  const product = await store().readProduct(scope.organizationId, scope.productId);
+  if (!product || await isProductSensitiveAction(
+    scope.productId, product.sharedProductRef?.sourceOrganizationId ?? scope.organizationId, action,
+  )) return { authorized: false };
   if (key.owner.kind === "service") {
     const [principal, organization, hasProduct] = await Promise.all([
       loadRecord("service-principal", key.owner.servicePrincipalId),

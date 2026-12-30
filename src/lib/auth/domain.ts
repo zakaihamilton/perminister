@@ -364,6 +364,10 @@ export interface ConsumerClientRecord {
   selfRegistrationEnabled: boolean;
   /** Explicit opt-in to deterministic personal project provisioning. */
   selfServiceProjectEnabled?: boolean;
+  /** This client has security policy stored in the independent security database. */
+  securityPolicyManaged?: true;
+  /** First policy installation is incomplete. Access fails closed until it is saved. */
+  securityPolicyPending?: true;
   /** Hash of a high-entropy app credential. The plaintext secret is returned only once. */
   verifier: { algorithm: "sha256"; digestHex: string };
   status: "active" | "revoked";
@@ -408,6 +412,8 @@ export interface SessionRecord {
   productId?: ProductId;
   /** Product-local revocation version for consumer sessions. */
   productSessionVersion?: number;
+  /** Time of the second factor check used when this session was issued. */
+  mfaVerifiedAt?: string;
   /** OAuth resource audience and granted OAuth scopes, when issued for a protected resource. */
   resource?: string;
   oauthScopes?: readonly string[];
@@ -429,6 +435,7 @@ export interface ConsumerAuthorizationCodeRecord {
   subjectId: SubjectId;
   authVersion: number;
   productSessionVersion: number;
+  mfaVerifiedAt?: string;
   /** Digest of the one-time authorization code; the code itself is never persisted. */
   codeDigestHex: string;
   codeChallenge: string;

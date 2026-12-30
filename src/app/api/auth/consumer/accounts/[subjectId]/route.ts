@@ -55,7 +55,12 @@ export const PATCH = withApiRoutePerformance(
           ...(typeof body.platformAdmin === "boolean" ? { platformAdmin: body.platformAdmin } : {}),
         },
       );
-      return Response.json({ updated: true }, { headers: NO_STORE_HEADERS });
+      return Response.json({
+        updated: true,
+        ...(body.revokeSessions === true
+          ? { revokedScope: "product", completedAt: new Date().toISOString() }
+          : {}),
+      }, { headers: NO_STORE_HEADERS });
     } catch (error) {
       return consumerServiceError(error, "Account service is temporarily unavailable.");
     }

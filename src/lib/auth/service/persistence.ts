@@ -1,6 +1,7 @@
 import "server-only";
 
 import { cache } from "react";
+import { sameEmailIdentity } from "../email-identity";
 import { mapWithConcurrency } from "../concurrency";
 import { withOrganizationMutationLock } from "../coordination";
 import {
@@ -213,7 +214,8 @@ export async function loadSubjectUnlocked(subjectId: string): Promise<SubjectRec
 
 export async function loadSubjectByEmailUnlocked(email: string): Promise<SubjectRecord | null> {
   const subjectId = await store().findSubjectIdByEmail(email);
-  return subjectId ? loadSubjectUnlocked(subjectId) : null;
+  const subject = subjectId ? await loadSubjectUnlocked(subjectId) : null;
+  return subject?.primaryEmail && sameEmailIdentity(subject.primaryEmail, email) ? subject : null;
 }
 
 export async function loadSubjectByExternalIdentityUnlocked(
@@ -221,7 +223,10 @@ export async function loadSubjectByExternalIdentityUnlocked(
   providerSubject: string,
 ): Promise<SubjectRecord | null> {
   const subjectId = await store().findSubjectIdByExternalIdentity(provider, providerSubject);
-  return subjectId ? loadSubjectUnlocked(subjectId) : null;
+  const subject = subjectId ? await loadSubjectUnlocked(subjectId) : null;
+  return subject?.externalIdentities?.some(
+    (identity) => identity.provider === provider && identity.subject === providerSubject,
+  ) ? subject : null;
 }
 
 export async function loadSubjectByUsernameUnlocked(
@@ -229,7 +234,11 @@ export async function loadSubjectByUsernameUnlocked(
   username: string,
 ): Promise<SubjectRecord | null> {
   const subjectId = await store().findSubjectIdByUsername(productId, username);
-  return subjectId ? loadSubjectUnlocked(subjectId) : null;
+  const subject = subjectId ? await loadSubjectUnlocked(subjectId) : null;
+  return subject?.loginIdentifiers?.some((identifier) =>
+    identifier.productId.toLowerCase() === productId.trim().toLowerCase() &&
+    identifier.normalizedValue === username.trim().toLowerCase()
+  ) ? subject : null;
 }
 
 export function mapMembershipsToSubjectContact<T extends { subjectId: string }>(memberships: T[]) {

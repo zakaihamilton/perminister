@@ -51,6 +51,9 @@ export function AuthorizationView({
         {authorization.prompt ? (
           <input name="prompt" type="hidden" value={authorization.prompt} />
         ) : null}
+        {authorization.mfaRequested ? (
+          <input name="acr_values" type="hidden" value="urn:perminister:mfa" />
+        ) : null}
       </>
     );
   }

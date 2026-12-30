@@ -27,6 +27,7 @@ export default async function ConsumerAuthorizationPage({
     scope?: string | string[];
     resource?: string | string[];
     prompt?: string | string[];
+    acr_values?: string | string[];
     code_challenge?: string | string[];
     code_challenge_method?: string | string[];
     error?: string | string[];
@@ -83,7 +84,7 @@ export default async function ConsumerAuthorizationPage({
         />
       );
     }
-    await completeConsumerAuthorization(current.subject.subjectId, authorization);
+    await completeConsumerAuthorization(current.subject.subjectId, authorization, current.session.sessionId);
   }
 
   if (authorization && client && error === "unavailable" && !current) {
