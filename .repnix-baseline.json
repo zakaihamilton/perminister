@@ -1,16 +1,7 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-16T11:27:18.171Z",
+  "generatedAt": "2026-12-31T21:12:48.157Z",
   "entries": [
-    {
-      "fingerprint": "61ead0973b34d9657753a7ad",
-      "provider": "jscpd",
-      "category": "duplication",
-      "type": "duplication",
-      "scope": ".",
-      "file": "app/actions.ts",
-      "line": 726
-    },
     {
       "fingerprint": "61ead0973b34d9657753a7ad",
       "provider": "jscpd",
@@ -120,15 +111,6 @@
       "line": 541
     },
     {
-      "fingerprint": "bd94cf4994f2c518788fbdee",
-      "provider": "jscpd",
-      "category": "duplication",
-      "type": "duplication",
-      "scope": ".",
-      "file": "app/styles/organization-overview.module.css",
-      "line": 541
-    },
-    {
       "fingerprint": "4ed1e165dba85a2c796e56c0",
       "provider": "jscpd",
       "category": "duplication",
@@ -163,15 +145,6 @@
       "scope": ".",
       "file": "lib/auth/service/organizations-and-products.ts",
       "line": 1744
-    },
-    {
-      "fingerprint": "f766a61095687cd58dc066cb",
-      "provider": "Knip",
-      "category": "dead-code",
-      "type": "unused-export",
-      "scope": ".",
-      "file": "src/lib/auth/oidc.ts",
-      "line": 167
     }
   ]
 }
