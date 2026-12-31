@@ -20,17 +20,17 @@
     {
       "name": "overview",
       "path": "/ui-preview?screen=overview",
-      "readySelector": "main"
+      "readySelector": "main .ui-preview-toolbar"
     },
     {
       "name": "members",
       "path": "/ui-preview?screen=members",
-      "readySelector": "main"
+      "readySelector": "main .ui-preview-toolbar"
     },
     {
       "name": "product-roles",
       "path": "/ui-preview?screen=product-roles",
-      "readySelector": "main"
+      "readySelector": "main .ui-preview-toolbar"
     }
   ],
   "viewports": [
