@@ -8,6 +8,7 @@ import {
 import { safeDashboardReturnPath } from "@/lib/auth/http";
 import { FEDERATED_OIDC_CALLBACK_PATH } from "@/lib/auth/federated-oidc";
 import { getOAuthAuthorizationClient } from "@/lib/auth/service";
+import { invitationFormActionOrigin } from "@/lib/auth/service/invitation-preverification";
 import { refreshedSessionActivityCookie } from "@/lib/auth/session-cookies";
 import { lastValidForwardedIp } from "@/lib/client-ip";
 import {
@@ -205,6 +206,16 @@ async function consumerAuthorizationFormActionTarget(
 
   const callback = new URL(authorization.redirectUri);
   return `${callback.origin}${callback.pathname}`;
+}
+
+async function invitationFormActionTarget(request: NextRequest): Promise<string | null> {
+  if (request.method !== "GET") return null;
+  const path = request.nextUrl.pathname;
+  const key = path === "/accept-invitation" ? "token" : path === "/register" ? "invitationToken" : null;
+  if (!key) return null;
+  const tokens = request.nextUrl.searchParams.getAll(key);
+  if (tokens.length !== 1) return null;
+  return invitationFormActionOrigin(tokens[0]).catch(() => null);
 }
 
 function removeHopByHopHeaders(headers: Headers): void {
@@ -405,7 +416,7 @@ export async function proxy(request: NextRequest): Promise<Response> {
     const formActionTarget =
       request.nextUrl.pathname === "/oauth/authorize" && request.method === "GET"
         ? await consumerAuthorizationFormActionTarget(request)
-        : null;
+        : await invitationFormActionTarget(request);
     return nextWithSanitizedRequestHeaders(request, { formActionTarget });
   }
 
@@ -447,7 +458,9 @@ export async function proxy(request: NextRequest): Promise<Response> {
   }
 
   if (hostedVercel) {
-    if (isReadMethod(request.method)) return nextWithSanitizedRequestHeaders(request);
+    if (isReadMethod(request.method)) {
+      return nextWithSanitizedRequestHeaders(request, { formActionTarget: await invitationFormActionTarget(request) });
+    }
     const clientReleaseId = request.headers.get("x-deployment-id");
     const currentReleaseId = currentDeploymentId();
     if (
@@ -472,7 +485,7 @@ export async function proxy(request: NextRequest): Promise<Response> {
     if (shouldUseLocalWriteProxy) return proxyWrite(request);
   }
 
-  return nextWithSanitizedRequestHeaders(request);
+  return nextWithSanitizedRequestHeaders(request, { formActionTarget: await invitationFormActionTarget(request) });
 }
 
 export const config = {

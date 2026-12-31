@@ -41,7 +41,7 @@ describe("product invitation integration", () => {
     mocks.role.mockResolvedValue({ role: "owner" });
     mocks.create.mockResolvedValue({ invitation: { invitationId, email: input.email }, token, productName: "Example" });
     mocks.revoke.mockResolvedValue(undefined);
-    mocks.membership.mockResolvedValue({ status: "active" });
+    mocks.membership.mockResolvedValue({ status: "active", role: "member" });
     mocks.product.mockResolvedValue({ organizationId: id });
     mocks.subject.mockResolvedValue({ status: "active", primaryEmail: input.email });
     mocks.record.mockImplementation(async (kind: string) => kind === "consumer-client"
@@ -95,8 +95,34 @@ describe("product invitation integration", () => {
     expect(url.searchParams.get("state")).toBe(state);
     const code = url.searchParams.get("code")!;
     expect(await redeemInvitationCompletion("other-client", input.productId, code)).toBeNull();
-    expect(await redeemInvitationCompletion(id, input.productId, code)).toEqual({ subjectId, organizationId: id, productId: input.productId });
+    expect(await redeemInvitationCompletion(id, input.productId, code)).toEqual({
+      subjectId, organizationId: id, productId: input.productId, invitationId, role: "member", accessRoleIds: [],
+    });
     expect(await redeemInvitationCompletion(id, input.productId, code)).toBeNull();
+  });
+
+  it("returns the current membership role and only active roles for this product", async () => {
+    const redirect = await invitationCompletionRedirect(token, subjectId);
+    const code = new URL(redirect!).searchParams.get("code")!;
+    const scope = { kind: "product", organizationId: id, productId: input.productId };
+    mocks.membership.mockResolvedValue({ status: "active", role: "admin", permissionGrants: [
+      { status: "active", scope, accessRole: { id: "manager" } },
+      { status: "active", scope, accessRole: { id: "manager" } },
+      { status: "disabled", scope, accessRole: { id: "old-role" } },
+      { status: "active", scope: { ...scope, productId: "other" }, accessRole: { id: "other-role" } },
+      { status: "active", scope: { ...scope, organizationId: "other" }, accessRole: { id: "other-org" } },
+    ] });
+    expect(await redeemInvitationCompletion(id, input.productId, code)).toMatchObject({
+      invitationId, role: "admin", accessRoleIds: ["manager"],
+    });
+  });
+
+  it("rejects a completion if the bound invitation no longer matches", async () => {
+    const redirect = await invitationCompletionRedirect(token, subjectId);
+    const code = new URL(redirect!).searchParams.get("code")!;
+    mocks.record.mockResolvedValueOnce({ record: { invitationId: "different", consumedAt: "now" } });
+    expect(await redeemInvitationCompletion(id, input.productId, code)).toBeNull();
+    expect(await redeemInvitationCompletion(id, input.productId, code)).toMatchObject({ invitationId });
   });
 
   it("rejects changed callbacks, revoked membership and a different email", async () => {

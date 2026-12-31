@@ -141,8 +141,13 @@ If a completion callback is configured, after normal invitation acceptance, Perm
 redirects to the configured callback with `code` and `state`. Validate and consume the app's state
 before exchanging the code server-to-server at
 `POST /api/auth/consumer/invitations/complete` with client credentials and `{"code":"..."}`.
-The five-minute code is single-use and returns `subjectId`, `organizationId`, and `productId`.
-Match these against the app's authenticated user and intended organization before granting access.
+The five-minute code is single-use and returns `subjectId`, `organizationId`, `productId`,
+`invitationId`, `role`, and `accessRoleIds`. The invitation ID identifies the exact accepted
+invitation. The role and active product catalog role IDs are read from the current membership at
+redemption. `role` is the product management role (`owner`, `admin`, or `member`), while
+`accessRoleIds` contains the separately assigned product catalog roles and may be empty.
+Match the identifiers against the app's authenticated user and intended invitation and organization
+before granting access. Use the current roles when deciding access.
 Use a no-referrer policy on callback pages and remove codes from browser URLs promptly.
 The callback does not create an app session. If completion fails, the user can open the app and
 sign in normally. Direct invitations from other Perminister management screens remain available.
