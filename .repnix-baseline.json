@@ -12,15 +12,6 @@
       "line": 726
     },
     {
-      "fingerprint": "61ead0973b34d9657753a7ad",
-      "provider": "jscpd",
-      "category": "duplication",
-      "type": "duplication",
-      "scope": ".",
-      "file": "app/actions.ts",
-      "line": 726
-    },
-    {
       "fingerprint": "ac75bab8aabb0a79ca1f4b0a",
       "provider": "jscpd",
       "category": "duplication",
@@ -109,15 +100,6 @@
       "scope": ".",
       "file": "app/styles/organization-dashboard.module.css",
       "line": 1535
-    },
-    {
-      "fingerprint": "bd94cf4994f2c518788fbdee",
-      "provider": "jscpd",
-      "category": "duplication",
-      "type": "duplication",
-      "scope": ".",
-      "file": "app/styles/organization-overview.module.css",
-      "line": 541
     },
     {
       "fingerprint": "bd94cf4994f2c518788fbdee",
