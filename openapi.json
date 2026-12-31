@@ -68,6 +68,50 @@
       }
     },
     "schemas": {
+      "InvitationCompletionResponse": {
+        "type": "object",
+        "required": [
+          "subjectId",
+          "organizationId",
+          "productId",
+          "invitationId",
+          "role",
+          "accessRoleIds"
+        ],
+        "properties": {
+          "subjectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "invitationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "admin",
+              "member"
+            ],
+            "description": "Current product management role."
+          },
+          "accessRoleIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Current active product catalog role IDs."
+          }
+        }
+      },
       "ErrorResponse": {
         "type": "object",
         "required": [
@@ -660,11 +704,11 @@
         },
         "responses": {
           "200": {
-            "description": "Subject and membership identifiers",
+            "description": "Invitation and current membership details",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GenericJsonObject"
+                  "$ref": "#/components/schemas/InvitationCompletionResponse"
                 }
               }
             }
