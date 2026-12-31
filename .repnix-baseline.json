@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-16T11:27:18.171Z",
+  "generatedAt": "2026-12-31T21:12:48.157Z",
   "entries": [
     {
       "fingerprint": "61ead0973b34d9657753a7ad",
@@ -145,15 +145,6 @@
       "scope": ".",
       "file": "lib/auth/service/organizations-and-products.ts",
       "line": 1744
-    },
-    {
-      "fingerprint": "f766a61095687cd58dc066cb",
-      "provider": "Knip",
-      "category": "dead-code",
-      "type": "unused-export",
-      "scope": ".",
-      "file": "src/lib/auth/oidc.ts",
-      "line": 167
     }
   ]
 }
