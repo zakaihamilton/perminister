@@ -11,7 +11,7 @@ vi.mock("../../src/lib/auth/service/persistence", () => ({
 
 import type { SubjectId } from "../../src/lib/auth/domain";
 import {
-  beginInvitationPreverification, consumeInvitationTicketUnlocked, exchangeInvitationPreverification,
+  beginInvitationPreverification, consumeInvitationTicketUnlocked, exchangeInvitationPreverification, invitationFormActionOrigin,
   resolveInvitationReferenceUnlocked,
 } from "../../src/lib/auth/service/invitation-preverification";
 
@@ -80,4 +80,43 @@ describe("invitation pre-verification", () => {
       expect(await exchangeInvitationPreverification(id, "example", redirect.searchParams.get("code")!, true)).toBeNull();
     } finally { vi.useRealTimers(); }
   });
+
+  it("allows only the current registered verification origin for an original invitation", async () => {
+    expect(await invitationFormActionOrigin(token)).toBe("https://app.example.test");
+    expect(await invitationFormActionOrigin(`${id}.${"x".repeat(43)}`)).toBeNull();
+    expect(await invitationFormActionOrigin("https://attacker.example")).toBeNull();
+    mocks.policy.mockResolvedValueOnce({ invitationApiEnabled: true, invitationVerificationUri: "https://other.example/verify" });
+    expect(await invitationFormActionOrigin(token)).toBeNull();
+    invitation.revokedAt = new Date().toISOString();
+    expect(await invitationFormActionOrigin(token)).toBeNull();
+  });
+
+  it("uses the completion origin for an approved return ticket", async () => {
+    const callback = "https://completion.example.test/finish";
+    invitation.completion = { clientId: id, uri: callback, verificationUri: uri, state };
+    mocks.policy.mockResolvedValue({ invitationApiEnabled: true, invitationVerificationUri: uri, invitationCallbackUri: callback });
+    const redirect = new URL((await beginInvitationPreverification(token, subjectId))!);
+    const approved = await exchangeInvitationPreverification(id, "example", redirect.searchParams.get("code")!, true);
+    if (approved?.kind !== "approved") throw new Error("Expected approval");
+    expect(await invitationFormActionOrigin(approved.ticket)).toBe("https://completion.example.test");
+    invitation.revokedAt = new Date().toISOString();
+    expect(await invitationFormActionOrigin(approved.ticket)).toBeNull();
+  });
+
+  it("uses the completion origin when pre-verification is not configured", async () => {
+    const callback = "https://completion.example.test/finish";
+    invitation.completion = { clientId: id, uri: callback, state };
+    mocks.policy.mockResolvedValue({ invitationApiEnabled: true, invitationCallbackUri: callback });
+    expect(await invitationFormActionOrigin(token)).toBe("https://completion.example.test");
+    invitation.expiresAt = "invalid";
+    expect(await invitationFormActionOrigin(token)).toBeNull();
+  });
+
+  it.each(["https://*.example.test/finish", "https://evil.example;script-src/finish"])(
+    "rejects unsafe CSP source expressions even if stored in policy: %s", async (callback) => {
+      invitation.completion = { clientId: id, uri: callback, state };
+      mocks.policy.mockResolvedValue({ invitationApiEnabled: true, invitationCallbackUri: callback });
+      expect(await invitationFormActionOrigin(token)).toBeNull();
+    },
+  );
 });

@@ -188,6 +188,18 @@ export function buildOpenApiSpec(): OpenApiDocument {
         },
       },
       schemas: {
+        InvitationCompletionResponse: {
+          type: "object",
+          required: ["subjectId", "organizationId", "productId", "invitationId", "role", "accessRoleIds"],
+          properties: {
+            subjectId: { type: "string", format: "uuid" },
+            organizationId: { type: "string", format: "uuid" },
+            productId: { type: "string" },
+            invitationId: { type: "string", format: "uuid" },
+            role: { type: "string", enum: ["owner", "admin", "member"], description: "Current product management role." },
+            accessRoleIds: { type: "array", items: { type: "string" }, description: "Current active product catalog role IDs." },
+          },
+        },
         ErrorResponse: {
           type: "object",
           required: ["type", "title", "status", "retryable"],
@@ -370,7 +382,7 @@ export function buildOpenApiSpec(): OpenApiDocument {
           requestBody: { required: true, content: { "application/json": { schema: {
             type: "object", required: ["code"], properties: { code: { type: "string", pattern: "^[A-Za-z0-9_-]{43}$" } },
           } } } },
-          responses: { "200": jsonResponse("Subject and membership identifiers", "#/components/schemas/GenericJsonObject"), "400": ERROR_RESPONSE, "401": ERROR_RESPONSE, "503": ERROR_RESPONSE },
+          responses: { "200": jsonResponse("Invitation and current membership details", "#/components/schemas/InvitationCompletionResponse"), "400": ERROR_RESPONSE, "401": ERROR_RESPONSE, "503": ERROR_RESPONSE },
         },
       },
       "/api/auth/consumer/invitations/verification": {

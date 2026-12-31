@@ -119,11 +119,20 @@ export async function redeemInvitationCompletion(clientId: string, productId: st
     const policy = await getClientSecurityPolicy(clientId, true);
     const membership = await store().readOrganizationMembership(completion.organizationId, completion.subjectId, productId);
     const subject = await loadSubjectUnlocked(completion.subjectId);
+    const invitation = (await loadRecord("organization-invitation", completion.invitationId))?.record;
     if (!policy.invitationApiEnabled || policy.invitationCallbackUri !== completion.uri || membership?.status !== "active" ||
-      subject?.status !== "active") return null;
+      subject?.status !== "active" || !invitation?.consumedAt || invitation.revokedAt ||
+      invitation.invitationId !== completion.invitationId || invitation.organizationId !== completion.organizationId ||
+      invitation.productId !== productId || invitation.completion?.clientId !== clientId ||
+      invitation.completion.uri !== completion.uri) return null;
+    const accessRoleIds = [...new Set((membership.permissionGrants ?? []).flatMap((grant) =>
+      grant.status === "active" && grant.scope.kind === "product" &&
+      grant.scope.organizationId === completion.organizationId && grant.scope.productId === productId && grant.accessRole?.id
+        ? [grant.accessRole.id] : []))];
     // Consume before returning any identity information.
     await store().writeSecurityState(path, { ...completion, consumed: true });
-    return { subjectId: completion.subjectId, organizationId: completion.organizationId, productId };
+    return { subjectId: completion.subjectId, organizationId: completion.organizationId, productId,
+      invitationId: completion.invitationId, role: membership.role, accessRoleIds };
   });
 }
 
