@@ -62,6 +62,7 @@ import {
   approveConsumerAuthorizationAction,
   cancelConsumerAuthorizationAction,
 } from "@/app/oauth/authorize/action";
+import { authorizationNavigationResponse } from "@/lib/auth/authorization-navigation-response";
 import {
   isSameOriginBrowserRequest,
   publicRedirectResponse,
@@ -230,7 +231,13 @@ export async function POST(request: Request, context: { params: Promise<{ name: 
     );
   } catch (error) {
     const location = redirectLocation(error);
-    if (location) return publicRedirectResponse(request, location);
+    if (location) {
+      if (name === "approveConsumerAuthorizationAction" || name === "cancelConsumerAuthorizationAction") {
+        const navigation = authorizationNavigationResponse(location);
+        if (navigation) return navigation;
+      }
+      return publicRedirectResponse(request, location);
+    }
     console.error("Stable form action failed", { action: name });
     return Response.json(
       { error: "Perminister could not complete that request. Please try again." },

@@ -14,12 +14,12 @@ import {
   createConsumerAuthorizationCode,
 } from "@/lib/auth/service";
 
-export async function completeConsumerAuthorization(
+export async function consumerAuthorizationDestination(
   subjectId: SubjectId,
   authorization: ConsumerAuthorizationRequest,
   browserSessionId: string,
   authenticatedAt?: string,
-): Promise<never> {
+): Promise<string> {
   const policy = await getClientSecurityPolicy(authorization.consumerClientId);
   const proof = await getMfaProof(browserSessionId, authorization.consumerClientId);
   if ((policy.requireMfa || authorization.mfaRequested) && !isFreshMfa(proof, policy.freshSeconds)) {
@@ -55,12 +55,10 @@ export async function completeConsumerAuthorization(
         );
   } catch (error) {
     if (error instanceof ConsumerProductAccessDeniedError) {
-      redirect(
-        consumerAuthorizationErrorCallback(
-          authorization,
-          "access_denied",
-          getConfiguredOidcIssuer() ?? undefined,
-        ),
+      return consumerAuthorizationErrorCallback(
+        authorization,
+        "access_denied",
+        getConfiguredOidcIssuer() ?? undefined,
       );
     }
     const query = new URLSearchParams(consumerAuthorizationQuery(authorization));
@@ -73,5 +71,14 @@ export async function completeConsumerAuthorization(
   destination.searchParams.set("state", authorization.state);
   const issuer = getConfiguredOidcIssuer();
   if (issuer) destination.searchParams.set("iss", issuer);
-  redirect(destination.toString());
+  return destination.toString();
+}
+
+export async function completeConsumerAuthorization(
+  subjectId: SubjectId,
+  authorization: ConsumerAuthorizationRequest,
+  browserSessionId: string,
+  authenticatedAt?: string,
+): Promise<never> {
+  redirect(await consumerAuthorizationDestination(subjectId, authorization, browserSessionId, authenticatedAt));
 }

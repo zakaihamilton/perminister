@@ -1,9 +1,14 @@
 import { notFound } from "next/navigation";
 import { PreviewDropdown, PreviewToolbar } from "ui-preview-kit";
 import { AuthorizationView } from "@/components/authorization-view";
+import { AuthPageFrame } from "@/components/auth-page-frame";
+import { getConsumerAuthPresentation } from "@/components/consumer-auth-presentation";
 import { InvitationView } from "@/components/invitation-view";
 import { MfaVerificationForm } from "@/components/mfa-verification-form";
-import { SitePageSkeleton } from "@/components/site-page-skeleton";
+import { PasswordField } from "@/components/password-field";
+import { SignInForm } from "@/components/sign-in-form";
+import { AuthorizationPageSkeleton, SitePageSkeleton } from "@/components/site-page-skeleton";
+import { AuthCard } from "panel-frame-ui";
 import { isUiPreviewAllowed } from "@/lib/ui-preview-access";
 import { consumerAuthorization } from "../fixtures";
 import { PreviewGuard } from "../preview-guard";
@@ -15,10 +20,12 @@ export default async function AuthPreview({
 }) {
   if (!isUiPreviewAllowed()) notFound();
   const query = await searchParams;
-  const view = query.view === "invitation" || query.view === "mfa" ? query.view : "authorization";
+  const view = query.view === "invitation" || query.view === "mfa" || query.view === "login"
+    ? query.view : "authorization";
   const productIds = ["postparticle", "visitoring", "nanogres"] as const;
   const productId = productIds.find((id) => id === query.product) ?? null;
   const loading = query.state === "loading";
+  const signingIn = query.state === "signing-in";
   const consent = query.state === "consent";
   const productNames = {
     postparticle: "PostParticle",
@@ -43,8 +50,10 @@ export default async function AuthPreview({
             <a href={`/ui-preview/auth?view=${view}&state=ready&product=visitoring`}>Visitoring</a>
             <a href={`/ui-preview/auth?view=${view}&state=ready&product=nanogres`}>Nanogres</a>
             <a href={`/ui-preview/auth?view=authorization&state=loading${productQuery}`}>Loading</a>
+            <a href={`/ui-preview/auth?view=authorization&state=finishing${productQuery}`}>Returning to app</a>
             <a href={`/ui-preview/auth?view=authorization&state=consent${productQuery}`}>Consent</a>
             <a href={`/ui-preview/auth?view=authorization&state=accounts${productQuery}`}>Account selection</a>
+            <a href={`/ui-preview/auth?view=login&state=signing-in${productQuery}`}>Signing in</a>
             <a href={`/ui-preview/auth?view=invitation${productQuery}`}>Invitation</a>
             <a href="/ui-preview/auth?view=mfa">MFA</a>
             <a href={`/ui-preview/auth?view=${view}&state=invalid${productQuery}`}>Invalid</a>
@@ -61,6 +70,7 @@ export default async function AuthPreview({
               label: "Authorization",
               href: `/ui-preview/auth?view=authorization&state=${loading ? "loading" : consent ? "consent" : invalid ? "invalid" : "ready"}${productQuery}`,
             },
+            { value: "login", label: "Sign-in", href: `/ui-preview/auth?view=login&state=ready${productQuery}` },
             {
               value: "invitation",
               label: "Invitation",
@@ -70,7 +80,25 @@ export default async function AuthPreview({
           ]}
         />
       </PreviewToolbar>
-      {loading ? (
+      {view === "login" ? (
+        <AuthPageFrame presentation={productId ? getConsumerAuthPresentation(productId) : null}>
+          <header className="auth-heading login-heading">
+            <p className="eyebrow">Account access</p>
+            <h1>Sign in to Perminister</h1>
+          </header>
+          <AuthCard className="auth-card">
+            <SignInForm action="/login/submit" label="Sign in" pending={signingIn} returningToApp>
+              <label>
+                {productId || signingIn ? "Email or username" : "Email address"}
+                <input name="identifier" defaultValue={signingIn ? "alex@example.test" : ""} required />
+              </label>
+              <PasswordField label="Password" name="password" autoComplete="current-password" />
+            </SignInForm>
+          </AuthCard>
+        </AuthPageFrame>
+      ) : view === "authorization" && query.state === "finishing" ? (
+        <AuthorizationPageSkeleton destination="/ui-preview/auth?view=authorization&state=ready" />
+      ) : loading ? (
         <SitePageSkeleton variant="authorization" />
       ) : view === "mfa" ? (
         <main className="page-shell auth-page-shell">

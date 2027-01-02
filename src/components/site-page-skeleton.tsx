@@ -44,9 +44,9 @@ function AuthPageSkeleton() {
   );
 }
 
-function AuthorizationPageSkeleton() {
+export function AuthorizationPageSkeleton({ destination }: { destination?: string }) {
   return (
-    <main aria-hidden="true" className={skeletonClasses("site-skeleton-authorization")}>
+    <main aria-hidden={destination ? undefined : true} className={skeletonClasses("site-skeleton-authorization")}>
       <header className={skeletonClasses("site-skeleton-authorization-header")}>
         <BrandContent />
       </header>
@@ -71,12 +71,22 @@ function AuthorizationPageSkeleton() {
           <p className={skeletonClasses("site-skeleton-authorization-note")}>
             You’ll be returned to your app automatically.
           </p>
+          {destination ? <a className="button button-secondary" href={destination}>Continue to your app</a> : null}
         </section>
       </div>
       <footer className={skeletonClasses("site-skeleton-authorization-footer")}>
         Secure access for all your apps
       </footer>
     </main>
+  );
+}
+
+export function AuthorizationProgress({ destination }: { destination: string }) {
+  return (
+    <>
+      <meta httpEquiv="refresh" content={`0;url=${destination}`} />
+      <AuthorizationPageSkeleton destination={destination} />
+    </>
   );
 }
 
