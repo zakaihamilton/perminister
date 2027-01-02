@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   getOAuthAuthorizationClient: vi.fn(),
   getCurrentSession: vi.fn(),
   getClientSecurityPolicy: vi.fn(),
+  ConsumerProductAccessDeniedError: class extends Error {},
 }));
 
 vi.mock("server-only", () => ({}));
@@ -18,6 +19,7 @@ vi.mock("@/lib/auth/security/mfa", async (importOriginal) => ({
 }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("@/lib/auth/service", () => ({
+  ConsumerProductAccessDeniedError: mocks.ConsumerProductAccessDeniedError,
   createConsumerAuthorizationCode: mocks.createConsumerAuthorizationCode,
   getOAuthAuthorizationClient: mocks.getOAuthAuthorizationClient,
   getCurrentSession: mocks.getCurrentSession,
@@ -78,10 +80,9 @@ describe("consumer authorization page", () => {
 
   afterEach(() => vi.unstubAllEnvs());
 
-  it("issues the authorization code and returns directly to the registered product callback", async () => {
-    await expect(
-      ConsumerAuthorizationPage({ searchParams: Promise.resolve(request()) }),
-    ).rejects.toThrow(`redirect:${redirectUri}?code=issued-code&state=${state}`);
+  it("issues the authorization code and shows progress before returning to the registered callback", async () => {
+    const result = await ConsumerAuthorizationPage({ searchParams: Promise.resolve(request()) });
+    expect(result).toMatchObject({ props: { destination: `${redirectUri}?code=issued-code&state=${state}` } });
 
     expect(mocks.createConsumerAuthorizationCode).toHaveBeenCalledWith(
       subjectId,
@@ -101,11 +102,17 @@ describe("consumer authorization page", () => {
     mocks.getCurrentSession.mockResolvedValue({ subject: { subjectId }, session: {
       sessionId: "browser-session", authenticatedAt,
     } });
-    await expect(ConsumerAuthorizationPage({ searchParams: Promise.resolve(request()) })).rejects.toThrow(/^redirect:/);
+    await ConsumerAuthorizationPage({ searchParams: Promise.resolve(request()) });
     expect(mocks.createConsumerAuthorizationCode).toHaveBeenCalledWith(
       subjectId, clientId, challenge, nonce, redirectUri, "openid profile email perminister_api",
       null, clientId, null, authenticatedAt,
     );
+  });
+
+  it("shows progress before returning an access denial to the registered callback", async () => {
+    mocks.createConsumerAuthorizationCode.mockRejectedValue(new mocks.ConsumerProductAccessDeniedError());
+    const result = await ConsumerAuthorizationPage({ searchParams: Promise.resolve(request()) });
+    expect(result).toMatchObject({ props: { destination: expect.stringContaining("error=access_denied") } });
   });
 
   it("sends an unauthenticated request through Perminister login first", async () => {

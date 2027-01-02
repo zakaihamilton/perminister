@@ -2,12 +2,9 @@ import { isIP } from "node:net";
 import { type NextRequest, NextResponse } from "next/server";
 import {
   GOOGLE_LOGIN_CALLBACK_PATH,
-  legacyConsumerAuthorizationEnabled,
-  parseConsumerAuthorizationRequest,
 } from "@/lib/auth/consumer-sso";
 import { safeDashboardReturnPath } from "@/lib/auth/http";
 import { FEDERATED_OIDC_CALLBACK_PATH } from "@/lib/auth/federated-oidc";
-import { getOAuthAuthorizationClient } from "@/lib/auth/service";
 import { invitationFormActionOrigin } from "@/lib/auth/service/invitation-preverification";
 import { refreshedSessionActivityCookie } from "@/lib/auth/session-cookies";
 import { lastValidForwardedIp } from "@/lib/client-ip";
@@ -185,27 +182,6 @@ async function staleActionResponse(
 
 function isReadMethod(method: string): boolean {
   return method === "GET" || method === "HEAD";
-}
-
-async function consumerAuthorizationFormActionTarget(
-  request: NextRequest,
-): Promise<string | null> {
-  if (request.nextUrl.pathname !== "/oauth/authorize" || request.method !== "GET") {
-    return null;
-  }
-
-  const params = request.nextUrl.searchParams;
-  const clientId = params.get("client_id") ?? "";
-  const client = await getOAuthAuthorizationClient(clientId, params.get("resource")).catch(
-    () => null,
-  );
-  const authorization = parseConsumerAuthorizationRequest(params, client, {
-    allowLegacy: legacyConsumerAuthorizationEnabled(),
-  });
-  if (!authorization) return null;
-
-  const callback = new URL(authorization.redirectUri);
-  return `${callback.origin}${callback.pathname}`;
 }
 
 async function invitationFormActionTarget(request: NextRequest): Promise<string | null> {
@@ -413,10 +389,7 @@ async function proxyWrite(request: NextRequest, method = request.method): Promis
 
 export async function proxy(request: NextRequest): Promise<Response> {
   if (process.env.PERMINISTER_DEPLOYMENT_PROFILE === "self-hosted") {
-    const formActionTarget =
-      request.nextUrl.pathname === "/oauth/authorize" && request.method === "GET"
-        ? await consumerAuthorizationFormActionTarget(request)
-        : await invitationFormActionTarget(request);
+    const formActionTarget = await invitationFormActionTarget(request);
     return nextWithSanitizedRequestHeaders(request, { formActionTarget });
   }
 
@@ -441,8 +414,7 @@ export async function proxy(request: NextRequest): Promise<Response> {
       return proxyWrite(request, "GET");
     }
 
-    const formActionTarget = await consumerAuthorizationFormActionTarget(request);
-    return nextWithSanitizedRequestHeaders(request, { formActionTarget });
+    return nextWithSanitizedRequestHeaders(request);
   }
 
   const googleOAuthCallback =
