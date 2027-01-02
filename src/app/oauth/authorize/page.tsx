@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AuthorizationView } from "@/components/authorization-view";
-import { completeConsumerAuthorization } from "@/lib/auth/complete-consumer-authorization";
+import { AuthorizationProgress } from "@/components/site-page-skeleton";
+import { consumerAuthorizationDestination } from "@/lib/auth/complete-consumer-authorization";
 import { getConsumerOAuthAuthorizationClient } from "@/lib/auth/consumer-oauth-client";
 import {
   consumerAuthorizationQuery,
@@ -95,7 +96,10 @@ export default async function ConsumerAuthorizationPage({
           signedInAs={current.subject.primaryEmail ?? "your account"} />
       );
     }
-    await completeConsumerAuthorization(current.subject.subjectId, authorization, current.session.sessionId, current.session.authenticatedAt);
+    const destination = await consumerAuthorizationDestination(
+      current.subject.subjectId, authorization, current.session.sessionId, current.session.authenticatedAt,
+    );
+    return <AuthorizationProgress destination={destination} />;
   }
 
   if (authorization && client && error === "unavailable" && !current) {

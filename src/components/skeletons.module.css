@@ -369,6 +369,10 @@
   font-size: 13px;
   line-height: 1.5;
 }
+
+.site-skeleton-authorization-card > :global(.button) {
+  margin-top: 16px;
+}
 .site-skeleton-authorization-footer {
   padding: 17px 24px 20px;
   color: var(--muted);

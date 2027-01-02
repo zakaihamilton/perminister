@@ -5,6 +5,7 @@ import { AuthPageFeedback } from "@/components/auth-page-feedback";
 import { AuthPageFrame } from "@/components/auth-page-frame";
 import { getConsumerAuthPresentation } from "@/components/consumer-auth-presentation";
 import { PasswordField } from "@/components/password-field";
+import { SignInForm } from "@/components/sign-in-form";
 import { type AuthPageProps, authPageContext } from "@/lib/auth/auth-page-context";
 import { postLoginDestination } from "@/lib/auth/login-redirect";
 import { getCurrentSession } from "@/lib/auth/service";
@@ -82,15 +83,18 @@ export default async function LoginPage({ searchParams }: AuthPageProps) {
           }
         />
         {selectAccount && authorization && current ? (
-          <form action="/login/continue" method="post" className="auth-account-context">
+          <SignInForm
+            action="/login/continue"
+            className="auth-account-context"
+            buttonClassName="button button-secondary"
+            label={`Continue as ${current.subject.primaryEmail ?? "your current account"}`}
+            returningToApp
+          >
             <input type="hidden" name="next" value={next ?? ""} />
             <input type="hidden" name="expected_subject_id" value={current.subject.subjectId} />
-            <button className="button button-secondary" type="submit">
-              Continue as {current.subject.primaryEmail ?? "your current account"}
-            </button>
-          </form>
+          </SignInForm>
         ) : null}
-        <form action="/login/submit" method="post" className="auth-form">
+        <SignInForm action="/login/submit" label="Sign in" returningToApp={consumerLogin}>
           {next ? <input type="hidden" name="next" value={next} /> : null}
           {promptLogin ? <input type="hidden" name="prompt" value="login" /> : null}
           {invitationToken ? (
@@ -107,10 +111,7 @@ export default async function LoginPage({ searchParams }: AuthPageProps) {
             />
           </label>
           <PasswordField label="Password" name="password" autoComplete="current-password" />
-          <button className="button button-primary form-submit" type="submit">
-            Sign in
-          </button>
-        </form>
+        </SignInForm>
         {googleLoginEnabled || oidcLoginEnabled ? (
           <div className="login-provider-options">
             <div className="login-divider" role="separator">
