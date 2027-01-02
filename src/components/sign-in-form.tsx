@@ -21,7 +21,7 @@ export function SignInForm({
   className = "auth-form",
   buttonClassName = "button button-primary form-submit",
 }: {
-  action: string;
+  action: "/login/submit" | "/login/continue";
   children: ReactNode;
   label: string;
   returningToApp?: boolean;
@@ -40,19 +40,27 @@ export function SignInForm({
     return () => window.removeEventListener("pageshow", restoreForm);
   }, []);
 
+  const formContents = (
+    <>
+      {children}
+      <button className={buttonClassName} type="submit" disabled={pending}>
+        {pending ? "Signing in…" : label}
+      </button>
+    </>
+  );
+  const onSubmit = () => setSubmitting(true);
+
   return (
     <>
-      <form
-        action={action}
-        method="post"
-        className={className}
-        onSubmit={() => setSubmitting(true)}
-      >
-        {children}
-        <button className={buttonClassName} type="submit" disabled={pending}>
-          {pending ? "Signing in…" : label}
-        </button>
-      </form>
+      {action === "/login/continue" ? (
+        <form action="/login/continue" method="post" className={className} onSubmit={onSubmit}>
+          {formContents}
+        </form>
+      ) : (
+        <form action="/login/submit" method="post" className={className} onSubmit={onSubmit}>
+          {formContents}
+        </form>
+      )}
       {pending ? <SignInProgress returningToApp={returningToApp} /> : null}
     </>
   );
